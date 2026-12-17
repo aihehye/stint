@@ -1,13 +1,6 @@
-export type TyreCompound = 'SOFT' | 'MEDIUM' | 'HARD' | 'INTERMEDIATE' | 'WET';
+export type TyreCompound = 'SOFT' | 'MEDIUM' | 'HARD' | 'INTERMEDIATE' | 'WET' | 'UNKNOWN';
 
-export type TrackFlag =
-  | 'GREEN'
-  | 'YELLOW'
-  | 'DOUBLE_YELLOW'
-  | 'VSC'
-  | 'SAFETY_CAR'
-  | 'RED'
-  | 'CHECKERED';
+export type TrackFlag = 'GREEN' | 'YELLOW' | 'DOUBLE_YELLOW' | 'VSC' | 'SAFETY_CAR' | 'RED' | 'CHECKERED';
 
 export type SectorStatus = 'PURPLE' | 'GREEN' | 'YELLOW' | 'NONE';
 
@@ -21,9 +14,10 @@ export type TeamId =
   | 'williams'
   | 'rb'
   | 'sauber'
-  | 'haas';
+  | 'haas'
+  | 'custom';
 
-export type CameraMode = 'TOP_DOWN' | 'ORBIT' | 'FOLLOW_CAR' | 'CORNER_CAM';
+export type CameraMode = 'TOP_DOWN' | 'ORBIT' | 'FOLLOW_CAR' | 'CORNER_CAM' | 'ONBOARD' | 'TYRES';
 
 export interface DriverInfo {
   driverNumber: number;
@@ -75,6 +69,18 @@ export interface DriverRaceState {
   tyreAgeSec: number;
   stintNumber: number;
   inPit: boolean;
+  pitRoute?: boolean;
+  pit?: {
+    oldTyre: TyreCompound;
+    newTyre: TyreCompound;
+    elapsed: number;
+    lane: number;
+    service: number;
+    progress: number;
+    estimated: boolean;
+    box: [number, number, number];
+    yaw: number;
+  };
   pitStops: number;
   telemetry: DriverTelemetry;
   hasUnreadRadio?: boolean;
@@ -241,6 +247,7 @@ export interface RaceSnapshot {
 }
 
 export const TYRE_COLORS: Record<TyreCompound, { hex: string; label: string; short: string }> = {
+  UNKNOWN: { hex: '#89909e', label: 'Unknown', short: '?' },
   SOFT: { hex: '#ff2d2d', label: 'Soft', short: 'S' },
   MEDIUM: { hex: '#ffd12a', label: 'Medium', short: 'M' },
   HARD: { hex: '#f1f5f9', label: 'Hard', short: 'H' },
@@ -248,10 +255,7 @@ export const TYRE_COLORS: Record<TyreCompound, { hex: string; label: string; sho
   WET: { hex: '#3b82f6', label: 'Wet', short: 'W' },
 };
 
-export const FLAG_META: Record<
-  TrackFlag,
-  { label: string; bg: string; fg: string; border: string }
-> = {
+export const FLAG_META: Record<TrackFlag, { label: string; bg: string; fg: string; border: string }> = {
   GREEN: { label: 'GREEN FLAG', bg: '#052e16', fg: '#4ade80', border: '#22c55e' },
   YELLOW: { label: 'YELLOW FLAG', bg: '#422006', fg: '#facc15', border: '#eab308' },
   DOUBLE_YELLOW: { label: 'DOUBLE YELLOW', bg: '#451a03', fg: '#fde047', border: '#f59e0b' },

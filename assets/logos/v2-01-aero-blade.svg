@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <title>Stint — 01 Aero Blade</title>
+  <rect width="108" height="108" rx="24" fill="#09090B"/>
+  <!-- Upper swept aero blade -->
+  <path d="M 86 22 L 42 22 C 27 22, 20 31, 20 43 C 20 53, 27 59, 41 61 L 66 64 L 54 50 L 39 48 C 35 47.5, 34 45.5, 34 43 C 34 39.5, 37 37, 43 37 L 78 37 Z" fill="#FFFFFF"/>
+  <!-- Lower mirrored aero blade -->
+  <path d="M 22 86 L 66 86 C 81 86, 88 77, 88 65 C 88 55, 81 49, 67 47 L 42 44 L 54 58 L 69 60 C 73 60.5, 74 62.5, 74 65 C 74 68.5, 71 71, 65 71 L 30 71 Z" fill="#FFFFFF"/>
+</svg>

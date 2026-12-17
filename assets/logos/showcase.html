@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Stint — 6 Creative Logo Concepts</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: transparent;
+    color: var(--foreground, #f4f4f5);
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 560px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .card {
+    background: var(--card, rgba(255,255,255,0.035));
+    border: 1px solid var(--border, rgba(255,255,255,0.1));
+    border-radius: var(--radius, 12px);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .num {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 11px;
+    color: var(--muted-foreground, #8e8e98);
+    letter-spacing: 0.06em;
+  }
+  .name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--foreground, #f4f4f5);
+  }
+  .stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 8px;
+    border-radius: 10px;
+    background: var(--secondary, rgba(255,255,255,0.03));
+  }
+  .hero-icon {
+    width: 92px;
+    height: 92px;
+    display: block;
+    filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.28));
+  }
+  .desc {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--muted-foreground, #9a9aa6);
+    min-height: 35px;
+  }
+  .sidebar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border, rgba(255,255,255,0.08));
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 9px 4px 5px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .pill-dark {
+    background: #14151a;
+    color: #f4f4f5;
+    border: 1px solid rgba(255,255,255,0.09);
+  }
+  .pill-light {
+    background: #f5f5f3;
+    color: #151518;
+    border: 1px solid rgba(0,0,0,0.08);
+  }
+  .mini-icon {
+    width: 18px;
+    height: 18px;
+    display: block;
+  }
+</style>
+</head>
+<body>
+  <div class="grid">
+    <!-- 01 -->
+    <div class="card">
+      <div class="head">
+        <span class="name">Compound Arc</span>
+        <span class="num">01</span>
+      </div>
+      <div class="stage">
+        <svg class="hero-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+          <defs>
+            <linearGradient id="c1-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1A1C23"/><stop offset="100%" stop-color="#0D0E12"/></linearGradient>
+            <linearGradient id="c1-red" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FF3B4E"/><stop offset="100%" stop-color="#D9162B"/></linearGradient>
+            <linearGradient id="c1-yel" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FFD43B"/><stop offset="100%" stop-color="#F59F00"/></linearGradient>
+          </defs>
+          <path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="url(#c1-bg)"/>
+          <path d="M54 3 C90.4 3, 105 17.6, 105 54 C105 90.4, 90.4 105, 54 105 C17.6 105, 3 90.4, 3 54 C3 17.6, 17.6 3, 54 3 Z" fill="none" stroke="#2D303B" stroke-width="1.2"/>
+          <path d="M 74 30 C 74 20, 34 20, 34 38 C 34 54, 74 54, 74 70 C 74 88, 34 88, 34 78" fill="none" stroke="#22252F" stroke-width="19" stroke-linecap="round"/>
+          <path d="M 74 30 C 70 21, 35 20, 35 37 C 35 45, 43 49, 54 53" fill="none" stroke="url(#c1-red)" stroke-width="12.5" stroke-linecap="round"/>
+          <path d="M 54 55 C 65 59, 73 63, 73 71 C 73 88, 38 87, 34 78" fill="none" stroke="#F1F2F6" stroke-width="12.5" stroke-linecap="round"/>
+          <path d="M 41 47 C 49 52, 59 56, 67 61" fill="none" stroke="#0E1015" stroke-width="18" stroke-linecap="round"/>
+          <path d="M 42 47.5 C 50 52, 58 56, 66 60.5" fill="none" stroke="url(#c1-yel)" stroke-width="12.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="desc">Soft, Medium &amp; Hard tyre arcs interlocked into a carbon S-monogram.</div>
+      <div class="sidebar-row">
+        <span class="pill pill-dark"><svg class="mini-icon" viewBox="0 0 108 108"><path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#12141A"/><path d="M 74 30 C 70 21, 35 20, 35 37 C 35 45, 43 49, 54 53" fill="none" stroke="#EF233C" stroke-width="13" stroke-linecap="round"/><path d="M 54 55 C 65 59, 73 63, 73 71 C 73 88, 38 87, 34 78" fill="none" stroke="#F1F2F6" stroke-width="13" stroke-linecap="round"/><path d="M 42 47.5 C 50 52, 58 56, 66 60.5" fill="none" stroke="#FACC15" stroke-width="13" stroke-linecap="round"/></svg>Stint</span>
+        <span class="pill pill-light"><svg class="mini-icon" viewBox="0 0 108 108"><path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#12141A"/><path d="M 74 30 C 70 21, 35 20, 35 37 C 35 45, 43 49, 54 53" fill="none" stroke="#EF233C" stroke-width="13" stroke-linecap="round"/><path d="M 54 55 C 65 59, 73 63, 73 71 C 73 88, 38 87, 34 78" fill="none" stroke="#F1F2F6" stroke-width="13" stroke-linecap="round"/><path d="M 42 47.5 C 50 52, 58 56, 66 60.5" fill="none" stroke="#FACC15" stroke-width="13" stroke-linecap="round"/></svg>Stint</span>
+      </div>
+    </div>
+
+    <!-- 02 -->
+    <div class="card">
+      <div class="head">
+        <span class="name">Chicane Cut</span>
+        <span class="num">02</span>
+      </div>
+      <div class="stage">
+        <svg class="hero-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+          <defs>
+            <linearGradient id="c2-kerb" gradientUnits="userSpaceOnUse" x1="54" y1="22" x2="84" y2="34"><stop offset="0%" stop-color="#FF3D2E"/><stop offset="100%" stop-color="#D41919"/></linearGradient>
+          </defs>
+          <path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#F4F0E6"/>
+          <path d="M54 3 C90.4 3, 105 17.6, 105 54 C105 90.4, 90.4 105, 54 105 C17.6 105, 3 90.4, 3 54 C3 17.6, 17.6 3, 54 3 Z" fill="none" stroke="#DDD6C7" stroke-width="1.1"/>
+          <g opacity="0.14" transform="translate(0, 3)"><path d="M 75 28 H 46 C 32 28, 32 54, 47 54 H 61 C 76 54, 76 80, 62 80 H 33" fill="none" stroke="#141416" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+          <path d="M 75 28 H 46 C 32 28, 32 54, 47 54 H 61 C 76 54, 76 80, 62 80 H 33" fill="none" stroke="#151518" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="56" y1="28" x2="61" y2="28" stroke="#F4F0E6" stroke-width="18"/>
+          <line x1="61" y1="28" x2="77" y2="28" stroke="url(#c2-kerb)" stroke-width="14.5" stroke-linecap="round"/>
+          <circle cx="33" cy="80" r="3.6" fill="#F4F0E6"/>
+        </svg>
+      </div>
+      <div class="desc">Warm bone squircle with an ink S-chicane &amp; signal-red exit straight — Dwell/Fling sibling.</div>
+      <div class="sidebar-row">
+        <span class="pill pill-dark"><svg class="mini-icon" viewBox="0 0 108 108"><path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#F4F0E6"/><path d="M 75 28 H 46 C 32 28, 32 54, 47 54 H 61 C 76 54, 76 80, 62 80 H 33" fill="none" stroke="#151518" stroke-width="15" stroke-linecap="round"/><line x1="56" y1="28" x2="61" y2="28" stroke="#F4F0E6" stroke-width="18"/><line x1="61" y1="28" x2="77" y2="28" stroke="#E1251B" stroke-width="15" stroke-linecap="round"/></svg>Stint</span>
+        <span class="pill pill-light"><svg class="mini-icon" viewBox="0 0 108 108"><path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#F4F0E6" stroke="#DDD6C7" stroke-width="2"/><path d="M 75 28 H 46 C 32 28, 32 54, 47 54 H 61 C 76 54, 76 80, 62 80 H 33" fill="none" stroke="#151518" stroke-width="15" stroke-linecap="round"/><line x1="56" y1="28" x2="61" y2="28" stroke="#F4F0E6" stroke-width="18"/><line x1="61" y1="28" x2="77" y2="28" stroke="#E1251B" stroke-width="15" stroke-linecap="round"/></svg>Stint</span>
+      </div>
+    </div>
+
+    <!-- 03 -->
+    <div class="card">
+      <div class="head">
+        <span class="name">Strategy Strata</span>
+        <span class="num">03</span>
+      </div>
+      <div class="stage">
+        <svg class="hero-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+          <defs>
+            <linearGradient id="c3-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#191B20"/><stop offset="100%" stop-color="#0E0F13"/></linearGradient>
+            <linearGradient id="c3-soft" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#FF2E43"/><stop offset="100%" stop-color="#E11D2E"/></linearGradient>
+            <linearGradient id="c3-med" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#FFD43B"/><stop offset="100%" stop-color="#F59F00"/></linearGradient>
+          </defs>
+          <path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="url(#c3-bg)"/>
+          <path d="M54 3 C90.4 3, 105 17.6, 105 54 C105 90.4, 90.4 105, 54 105 C17.6 105, 3 90.4, 3 54 C3 17.6, 17.6 3, 54 3 Z" fill="none" stroke="#2B2E38" stroke-width="1.2"/>
+          <line x1="36" y1="20" x2="36" y2="88" stroke="#252832" stroke-width="1.2"/>
+          <line x1="72" y1="20" x2="72" y2="88" stroke="#252832" stroke-width="1.2"/>
+          <rect x="34" y="25" width="50" height="14" rx="7" fill="url(#c3-soft)"/>
+          <circle cx="24" cy="32" r="5" fill="#2E323E"/>
+          <rect x="22" y="47" width="44" height="14" rx="7" fill="url(#c3-med)"/>
+          <rect x="72" y="47" width="14" height="14" rx="7" fill="#323644"/>
+          <rect x="22" y="69" width="16" height="14" rx="7" fill="#323644"/>
+          <rect x="44" y="69" width="42" height="14" rx="7" fill="#F2F3F7"/>
+          <rect x="53" y="18" width="2.2" height="72" rx="1.1" fill="#FFFFFF" opacity="0.88"/>
+        </svg>
+      </div>
+      <div class="desc">Swiss pit-wall stint timeline — compound bars + pit gaps + live playhead cursor.</div>
+      <div class="sidebar-row">
+        <span class="pill pill-dark"><svg class="mini-icon" viewBox="0 0 108 108"><path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#14161B"/><rect x="34" y="25" width="50" height="14" rx="7" fill="#FF2E43"/><rect x="22" y="47" width="44" height="14" rx="7" fill="#FACC15"/><rect x="44" y="69" width="42" height="14" rx="7" fill="#F2F3F7"/><rect x="53" y="18" width="2.8" height="72" fill="#FFF" opacity="0.9"/></svg>Stint</span>
+        <span class="pill pill-light"><svg class="mini-icon" viewBox="0 0 108 108"><path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#14161B"/><rect x="34" y="25" width="50" height="14" rx="7" fill="#FF2E43"/><rect x="22" y="47" width="44" height="14" rx="7" fill="#FACC15"/><rect x="44" y="69" width="42" height="14" rx="7" fill="#F2F3F7"/><rect x="53" y="18" width="2.8" height="72" fill="#FFF" opacity="0.9"/></svg>Stint</span>
+      </div>
+    </div>
+
+    <!-- 04 -->
+    <div class="card">
+      <div class="head">
+        <span class="name">Slick Ring</span>
+        <span class="num">04</span>
+      </div>
+      <div class="stage">
+        <svg class="hero-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+          <defs>
+            <linearGradient id="c4-red" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F02C22"/><stop offset="100%" stop-color="#C41414"/></linearGradient>
+            <clipPath id="c4-clip-hero"><circle cx="54" cy="54" r="35"/></clipPath>
+          </defs>
+          <path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="url(#c4-red)"/>
+          <circle cx="54" cy="54" r="35" fill="#121317"/>
+          <circle cx="54" cy="54" r="27" fill="none" stroke="#F8F7F4" stroke-width="5.2"/>
+          <g clip-path="url(#c4-clip-hero)">
+            <path d="M 18 66 C 34 66, 38 42, 54 42 C 70 42, 74 18, 90 18" fill="none" stroke="#E0201A" stroke-width="11" stroke-linecap="round"/>
+            <path d="M 18 90 C 34 90, 38 66, 54 66 C 70 66, 74 42, 90 42" fill="none" stroke="#E0201A" stroke-width="11" stroke-linecap="round"/>
+          </g>
+          <circle cx="54" cy="54" r="5.5" fill="#F8F7F4"/>
+        </svg>
+      </div>
+      <div class="desc">Loud racing-red tile with a dark slick tyre sliced optically into a sculpted S.</div>
+      <div class="sidebar-row">
+        <span class="pill pill-dark"><svg class="mini-icon" viewBox="0 0 108 108"><defs><clipPath id="m4a"><circle cx="54" cy="54" r="35"/></clipPath></defs><path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#DC201A"/><circle cx="54" cy="54" r="35" fill="#121317"/><circle cx="54" cy="54" r="27" fill="none" stroke="#F8F7F4" stroke-width="6"/><g clip-path="url(#m4a)"><path d="M 18 66 C 34 66, 38 42, 54 42 C 70 42, 74 18, 90 18" fill="none" stroke="#DC201A" stroke-width="12"/><path d="M 18 90 C 34 90, 38 66, 54 66 C 70 66, 74 42, 90 42" fill="none" stroke="#DC201A" stroke-width="12"/></g><circle cx="54" cy="54" r="6" fill="#F8F7F4"/></svg>Stint</span>
+        <span class="pill pill-light"><svg class="mini-icon" viewBox="0 0 108 108"><defs><clipPath id="m4b"><circle cx="54" cy="54" r="35"/></clipPath></defs><path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#DC201A"/><circle cx="54" cy="54" r="35" fill="#121317"/><circle cx="54" cy="54" r="27" fill="none" stroke="#F8F7F4" stroke-width="6"/><g clip-path="url(#m4b)"><path d="M 18 66 C 34 66, 38 42, 54 42 C 70 42, 74 18, 90 18" fill="none" stroke="#DC201A" stroke-width="12"/><path d="M 18 90 C 34 90, 38 66, 54 66 C 70 66, 74 42, 90 42" fill="none" stroke="#DC201A" stroke-width="12"/></g><circle cx="54" cy="54" r="6" fill="#F8F7F4"/></svg>Stint</span>
+      </div>
+    </div>
+
+    <!-- 05 -->
+    <div class="card">
+      <div class="head">
+        <span class="name">Lights Out</span>
+        <span class="num">05</span>
+      </div>
+      <div class="stage">
+        <svg class="hero-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+          <defs>
+            <linearGradient id="c5-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1E2027"/><stop offset="100%" stop-color="#101116"/></linearGradient>
+            <radialGradient id="c5-glow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FF4747" stop-opacity="0.55"/><stop offset="100%" stop-color="#FF2020" stop-opacity="0"/></radialGradient>
+            <linearGradient id="c5-streak" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#FF2A2A"/><stop offset="100%" stop-color="#FF8A1F"/></linearGradient>
+          </defs>
+          <path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="url(#c5-bg)"/>
+          <path d="M54 3 C90.4 3, 105 17.6, 105 54 C105 90.4, 90.4 105, 54 105 C17.6 105, 3 90.4, 3 54 C3 17.6, 17.6 3, 54 3 Z" fill="none" stroke="#2F3340" stroke-width="1.2"/>
+          <rect x="14" y="34" width="80" height="22" rx="6" fill="#0A0B0E" stroke="#2C303C" stroke-width="1.4"/>
+          <ellipse cx="54" cy="45" rx="34" ry="14" fill="url(#c5-glow)"/>
+          <circle cx="24" cy="45" r="4.6" fill="#FF2D3A"/>
+          <circle cx="39" cy="45" r="4.6" fill="#FF2D3A"/>
+          <circle cx="54" cy="45" r="4.6" fill="#FF2D3A"/>
+          <circle cx="69" cy="45" r="4.6" fill="#FF2D3A"/>
+          <circle cx="84" cy="45" r="4.6" fill="#FF2D3A"/>
+          <rect x="16" y="66" width="52" height="9" rx="4.5" fill="url(#c5-streak)"/>
+          <rect x="74" y="66" width="18" height="9" rx="4.5" fill="#F2F3F7"/>
+        </svg>
+      </div>
+      <div class="desc">Braun / hardware vibe — 5-red-light F1 start gantry above a launch streak.</div>
+      <div class="sidebar-row">
+        <span class="pill pill-dark"><svg class="mini-icon" viewBox="0 0 108 108"><path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#15171D"/><rect x="14" y="34" width="80" height="22" rx="6" fill="#090A0D"/><circle cx="25" cy="45" r="5" fill="#FF2D3A"/><circle cx="40" cy="45" r="5" fill="#FF2D3A"/><circle cx="54" cy="45" r="5" fill="#FF2D3A"/><circle cx="68" cy="45" r="5" fill="#FF2D3A"/><circle cx="83" cy="45" r="5" fill="#FF2D3A"/><rect x="16" y="66" width="52" height="10" rx="5" fill="#FF4B2B"/><rect x="74" y="66" width="18" height="10" rx="5" fill="#F2F3F7"/></svg>Stint</span>
+        <span class="pill pill-light"><svg class="mini-icon" viewBox="0 0 108 108"><path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#15171D"/><rect x="14" y="34" width="80" height="22" rx="6" fill="#090A0D"/><circle cx="25" cy="45" r="5" fill="#FF2D3A"/><circle cx="40" cy="45" r="5" fill="#FF2D3A"/><circle cx="54" cy="45" r="5" fill="#FF2D3A"/><circle cx="68" cy="45" r="5" fill="#FF2D3A"/><circle cx="83" cy="45" r="5" fill="#FF2D3A"/><rect x="16" y="66" width="52" height="10" rx="5" fill="#FF4B2B"/><rect x="74" y="66" width="18" height="10" rx="5" fill="#F2F3F7"/></svg>Stint</span>
+      </div>
+    </div>
+
+    <!-- 06 -->
+    <div class="card">
+      <div class="head">
+        <span class="name">Kerb Monolith</span>
+        <span class="num">06</span>
+      </div>
+      <div class="stage">
+        <svg class="hero-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+          <path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#F6F6F3"/>
+          <path d="M54 3 C90.4 3, 105 17.6, 105 54 C105 90.4, 90.4 105, 54 105 C17.6 105, 3 90.4, 3 54 C3 17.6, 17.6 3, 54 3 Z" fill="none" stroke="#E0DFD8" stroke-width="1.2"/>
+          <g transform="translate(54, 54) rotate(-24) translate(-54, -54)">
+            <rect x="33" y="18" width="44" height="16" rx="4" fill="#E32219"/>
+            <rect x="21" y="46" width="46" height="16" rx="4" fill="#121316"/>
+            <rect x="41" y="74" width="44" height="16" rx="4" fill="#E32219"/>
+            <rect x="73" y="46" width="12" height="16" rx="4" fill="#121316" opacity="0.18"/>
+            <rect x="21" y="74" width="14" height="16" rx="4" fill="#121316"/>
+          </g>
+        </svg>
+      </div>
+      <div class="desc">Minimal brutalist editorial — diagonal crimson &amp; carbon kerb blocks forming an abstract S.</div>
+      <div class="sidebar-row">
+        <span class="pill pill-dark"><svg class="mini-icon" viewBox="0 0 108 108"><path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#F6F6F3"/><g transform="translate(54, 54) rotate(-24) translate(-54, -54)"><rect x="33" y="18" width="44" height="16" rx="4" fill="#E32219"/><rect x="21" y="46" width="46" height="16" rx="4" fill="#121316"/><rect x="41" y="74" width="44" height="16" rx="4" fill="#E32219"/><rect x="21" y="74" width="14" height="16" rx="4" fill="#121316"/></g></svg>Stint</span>
+        <span class="pill pill-light"><svg class="mini-icon" viewBox="0 0 108 108"><path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#F6F6F3" stroke="#DDDCD4" stroke-width="2"/><g transform="translate(54, 54) rotate(-24) translate(-54, -54)"><rect x="33" y="18" width="44" height="16" rx="4" fill="#E32219"/><rect x="21" y="46" width="46" height="16" rx="4" fill="#121316"/><rect x="41" y="74" width="44" height="16" rx="4" fill="#E32219"/><rect x="21" y="74" width="14" height="16" rx="4" fill="#121316"/></g></svg>Stint</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

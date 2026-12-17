@@ -143,7 +143,7 @@ export default function DriverDetailCard({
   onFollowCar,
   onClose,
 }: DriverDetailCardProps) {
-  const tyre = TYRE_COLORS[state.compound];
+  const tyre = TYRE_COLORS[state.compound] ?? TYRE_COLORS.UNKNOWN;
   const playing = playingClipId !== null;
   const activeClip = radioClips.find((clip) => clip.id === playingClipId) ?? null;
   const badgeClip = activeClip ?? radioClips[0] ?? null;
@@ -434,16 +434,16 @@ export default function DriverDetailCard({
                   marginBottom: 2,
                 }}
               >
-                <span>ERS DEPLOY</span>
+                <span>STINT</span>
                 <span className="font-mono-num" style={{ color: '#e2e8f0' }}>
-                  {Math.round(clampPercent(state.telemetry.ersDeploy))}%
+                  {state.stintNumber}
                 </span>
               </div>
               <div style={{ height: 6, borderRadius: 3, background: '#1e293b', overflow: 'hidden' }}>
                 <div
                   style={{
                     height: '100%',
-                    width: `${clampPercent(state.telemetry.ersDeploy)}%`,
+                    width: '0%',
                     borderRadius: 3,
                     background: 'linear-gradient(90deg, #ffd600, #00e676)',
                     transition: 'width 140ms ease',

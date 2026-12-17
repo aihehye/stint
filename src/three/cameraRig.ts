@@ -1,249 +1,135 @@
-import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { sampleCircuitAtS } from '../data/silverstoneCircuit';
+import * as T from 'three';
 import type { CameraMode, CircuitDefinition, DriverRaceState } from '../types/f1';
-
-export interface CameraRigController {
-  setMode(mode: CameraMode): void;
-  setCorner(cornerNumber: number): void;
-  getMode(): CameraMode;
-  update(dt: number, targetDriver: DriverRaceState | null): void;
-  resize(width: number, height: number): void;
-  dispose(): void;
-}
-
-const overheadAngle = 0.002;
-
-export function createCameraRig(
-  camera: THREE.PerspectiveCamera,
-  domElement: HTMLElement,
-  circuit: CircuitDefinition,
-): CameraRigController {
-  const { minX, maxX, minZ, maxZ, radius } = circuit.bounds;
-  const center = new THREE.Vector3((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
-  const desiredPosition = new THREE.Vector3();
-  const desiredTarget = new THREE.Vector3();
-  const lookTarget = new THREE.Vector3();
-  const driverPosition = new THREE.Vector3();
-  const forward = new THREE.Vector3();
-  const transitionOffset = new THREE.Vector3();
-  const transitionSphere = new THREE.Spherical();
-  const overviewSphere = new THREE.Spherical();
-  let mode: CameraMode = 'ORBIT';
-  let corner = circuit.corners[0];
-  let transitioning = false;
-  let followTransitionSeconds = 0;
-  let followedDriver: number | undefined;
-  let chaseHeading = 0;
-
-  function overheadDistance() {
-    const verticalTangent = Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2));
-    const paddedHalfWidth = (maxX - minX) / 2 + 46;
-    const paddedHalfHeight = (maxZ - minZ) / 2 + 46;
-    return Math.max(paddedHalfHeight, paddedHalfWidth / Math.max(camera.aspect, 0.01)) / verticalTangent + 20;
-  }
-
-  function overviewPose(overhead: boolean) {
-    desiredTarget.copy(center);
-    if (overhead) {
-      overviewSphere.set(overheadDistance(), overheadAngle, 0);
+import { trackFrame } from './createCircuitScene';
+export function rig(cam: T.PerspectiveCamera, c: CircuitDefinition) {
+  const { minX, maxX, minZ, maxZ } = c.bounds;
+  const center = new T.Vector3((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
+  const velocity = new T.Vector3();
+  let last = '',
+    yaw = 0,
+    previous = 0;
+  const offset = new T.Vector3(),
+    target = new T.Vector3();
+  const angle = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
+  return (mode: CameraMode, d: DriverRaceState, t: number, dt: number, shot?: string, phase = 0) => {
+    const map = mode === 'TOP_DOWN',
+      tv = mode === 'CORNER_CAM',
+      on = mode === 'ONBOARD';
+    const key = mode + d.driverNumber + (d.pit ? 'pit' : '');
+    const movingPair = [last, key].every(
+      (k) => k === 'ORBIT' + d.driverNumber || k === 'FOLLOW_CAR' + d.driverNumber,
+    );
+    const cut = (!movingPair && key !== last) || Math.abs(t - previous) > 0.8;
+    previous = t;
+    const v = new T.Vector3(...d.worldPos);
+    yaw =
+      cut || on || mode === 'TYRES'
+        ? d.headingRad
+        : yaw + angle(d.headingRad - yaw) * (1 - Math.exp(-dt * (tv ? 15 : 6)));
+    const forward = new T.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const right = new T.Vector3(-forward.z, 0, forward.x);
+    function local(x: number, y: number, z: number) {
+      return new T.Vector3(0, y, 0).addScaledVector(forward, z).addScaledVector(right, x);
+    }
+    let eye = local(1.23, 1.36, -7.1),
+      aim = local(0, 0.58, 1.85),
+      fov = 43;
+    if (mode === 'TYRES') {
+      eye = local(3.54, 0.74, -2.53 + 0.76 * Math.sin(t * 1.26));
+      aim = local(0.85, 0.43, -1.32);
+      fov = 34;
+    } else if (mode === 'ORBIT') {
+      eye = local(13 + 5 * Math.sin(t * 0.26), 12 + 4 * Math.cos(t * 0.23), -20);
+      aim = local(0, 0.45, 1);
+      fov = 39;
+    } else if (on) {
+      eye = local(0, 1.195, -0.32);
+      aim = local(0, 0.12, 6.2);
+      fov = 76;
+    } else if (tv) {
+      const n = Math.ceil(c.lengthMeters / 103),
+        i = Math.floor(d.trackProgress * n);
+      const f = trackFrame(c, (i + 0.79) / n);
+      const side = i % 2 ? 1 : -1;
+      const approach = trackFrame(c, i / n).at();
+      const bend = approach.distanceTo(f.at(side * 10)) > approach.distanceTo(f.at(-side * 10)) + 3;
+      eye = f.at((bend ? -side : side) * 10.55, bend ? 8 : 4.2 + (i % 3) * 1.53).sub(v);
+      aim = local(0, 0.56, 0);
+      fov = T.MathUtils.clamp(520 / eye.length(), 7, 39);
+    } else if (map) {
+      v.copy(center);
+      fov = 46;
+      eye = new T.Vector3(0, Math.max(maxZ - minZ, (maxX - minX) / cam.aspect) * 1.52, 0.01);
+      aim = new T.Vector3();
+    }
+    if (d.pit && !map && !on) {
+      eye = local(-5.4, 2.6, 4.4);
+      aim = local(0, 0.4, 0);
+      fov = 49;
+    }
+    if (shot === 'pass') {
+      eye = trackFrame(c, 0.134).at(10, 4.3).sub(v);
+      aim = local(0, 0.51, 0);
+      fov = T.MathUtils.clamp(630 / eye.length(), 12, 45);
+    }
+    if (shot === 'launch') {
+      eye = local(2.7 + phase * 1.5, 0.73 + phase * 0.94, 6.7 + phase * 2);
+      aim = local(0, 0.47, -0.5);
+      fov = 37;
+    }
+    if (shot === 'rubber') {
+      eye = local(3.6 + phase * 2.25, 0.71 + phase * 0.47, -2.34 + phase * 2.95);
+      aim = local(0.7 - phase * 0.7, 0.47, -1.45 + phase * 1.42);
+      fov = 35;
+    }
+    if (shot === 'heli') {
+      eye = local(-13, 16 + phase * 6, -14);
+      aim = local(0, 0.4, 2);
+      fov = 41;
+    }
+    if (shot === 'safety') {
+      eye = local(2.7, 1.56, -5.3 + phase * 9);
+      aim = local(0, 0.63, 13);
+      fov = 31 - phase * 8;
+    }
+    if (shot === 'service') {
+      eye = local(-6.35, 3.25, 3.15 - phase * 2);
+      aim = local(0, 0.4, 0);
+      fov = 51;
+    }
+    if (shot === 'exit') {
+      eye = local(-2.1, 2.12, -7.4);
+      aim = local(0, 0.42, 4);
+      fov = 43;
+    }
+    if (shot === 'wide') {
+      eye = local(19 + phase * 36, 23 + phase * 58, -29 - phase * 38);
+      aim = local(0, 0.3, 8 + phase * 34);
+      fov = 49;
+    }
+    const snap = !!shot || cut || on || tv || map || !!d.pit || mode === 'TYRES';
+    if (snap) {
+      offset.copy(eye);
+      velocity.setScalar(0);
     } else {
-      overviewSphere.set(overheadDistance() * 1.03, 0.68, -0.49);
+      // Exact critically damped spring in car-relative coordinates.
+      const omega = 16,
+        decay = Math.exp(-omega * dt),
+        error = offset.clone().sub(eye);
+      const impulse = velocity.clone().addScaledVector(error, omega);
+      velocity.addScaledVector(impulse, -omega * dt).multiplyScalar(decay);
+      offset
+        .copy(eye)
+        .addScaledVector(error, decay)
+        .addScaledVector(impulse, dt * decay);
     }
-    desiredPosition.setFromSpherical(overviewSphere).add(desiredTarget);
-  }
-
-  overviewPose(false);
-  camera.position.copy(desiredPosition);
-  lookTarget.copy(desiredTarget);
-  const originalTouchAction = domElement.style.touchAction;
-  const controls = new OrbitControls(camera, domElement);
-  controls.target.copy(center);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.075;
-  controls.zoomSpeed = 0.82;
-  controls.panSpeed = 0.85;
-
-  function configureControls() {
-    const overhead = mode === 'TOP_DOWN';
-    controls.enableRotate = !overhead;
-    controls.minPolarAngle = overhead ? overheadAngle : 0.09;
-    controls.maxPolarAngle = overhead ? overheadAngle : Math.PI / 2 - 0.12;
-    controls.minDistance = overhead ? 36 : 18;
-    controls.maxDistance = Math.max(overheadDistance() * 2.5, radius * 4);
-    controls.mouseButtons.LEFT = overhead ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
-    controls.touches.ONE = overhead ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
-    camera.far = Math.max(camera.far, controls.maxDistance + radius * 2 + 100);
-    camera.updateProjectionMatrix();
-  }
-
-  configureControls();
-  controls.update();
-
-  let pointer: { id: number; x: number; y: number } | undefined;
-  let dragged = false;
-  function pointerDown(event: PointerEvent) {
-    if (!event.isPrimary) return;
-    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    dragged = false;
-  }
-  function pointerMove(event: PointerEvent) {
-    if (pointer?.id === event.pointerId && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 5) {
-      dragged = true;
-    }
-  }
-  function pointerEnd(event: PointerEvent) {
-    pointerMove(event);
-    if (pointer?.id === event.pointerId) pointer = undefined;
-  }
-  function click(event: MouseEvent) {
-    if (event.detail > 0 && dragged) {
-      event.stopImmediatePropagation();
-      dragged = false;
-    }
-  }
-  domElement.addEventListener('pointerdown', pointerDown, true);
-  domElement.addEventListener('pointermove', pointerMove, true);
-  domElement.addEventListener('pointerup', pointerEnd, true);
-  domElement.addEventListener('pointercancel', pointerEnd, true);
-  domElement.addEventListener('click', click, true);
-
-  function update(dt: number, driver: DriverRaceState | null) {
-    const seconds = THREE.MathUtils.clamp(dt, 0, 0.15);
-    const overview = mode === 'TOP_DOWN' || mode === 'ORBIT';
-    if (overview && !transitioning) {
-      controls.update();
-      lookTarget.copy(controls.target);
-      return;
-    }
-
-    let damping = 5;
-    if (overview) {
-      overviewPose(mode === 'TOP_DOWN');
-    } else if (mode === 'FOLLOW_CAR' && driver) {
-      const { worldPos, headingRad, lateralOffset, trackProgress, telemetry } = driver;
-      driverPosition.fromArray(worldPos);
-      if (followedDriver !== driver.driverNumber) {
-        followedDriver = driver.driverNumber;
-        chaseHeading = headingRad;
-        followTransitionSeconds = 0;
-        transitioning = true;
-      }
-      followTransitionSeconds += seconds;
-      const lookAhead = THREE.MathUtils.lerp(0.004, 0.012, THREE.MathUtils.clamp(telemetry.speedKph / 335, 0, 1));
-      const ahead = driver.inPit ? null : sampleCircuitAtS(circuit, trackProgress + lookAhead, lateralOffset * 0.65);
-      const headingAhead = ahead ? Math.atan2(ahead.x - worldPos[0], ahead.z - worldPos[2]) : headingRad;
-      const lead = Math.atan2(Math.sin(headingAhead - headingRad), Math.cos(headingAhead - headingRad));
-      const delta = headingRad + lead * 0.24 - chaseHeading;
-      chaseHeading += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-8 * seconds));
-      forward.set(Math.sin(chaseHeading), 0, Math.cos(chaseHeading));
-      desiredPosition.copy(driverPosition).addScaledVector(forward, -9.5);
-      desiredPosition.y += 4.6;
-      desiredTarget.copy(driverPosition).addScaledVector(forward, 7.5);
-      desiredTarget.y += 1.15;
-      if (ahead) {
-        driverPosition.set(ahead.x, ahead.y + 1.15, ahead.z);
-        desiredTarget.lerp(driverPosition, 0.48);
-      }
-      damping = transitioning ? 6 : 15;
-    } else if (mode === 'CORNER_CAM' && corner) {
-      desiredPosition.fromArray(corner.camPos);
-      desiredTarget.fromArray(corner.camLookAt);
-      if (driver) {
-        driverPosition.fromArray(driver.worldPos);
-        driverPosition.y += 1.1;
-        const proximity = 1 - THREE.MathUtils.smoothstep(driverPosition.distanceTo(desiredTarget), 56, 108);
-        desiredTarget.lerp(driverPosition, proximity * 0.94);
-      }
-      damping = transitioning ? 5 : 9;
-    } else {
-      followedDriver = undefined;
-      overviewPose(false);
-    }
-
-    const blend = 1 - Math.exp(-damping * seconds);
-    if (overview) {
-      // Rotate around the interpolated target so an overhead transition stays above the circuit.
-      transitionSphere.setFromVector3(transitionOffset.copy(camera.position).sub(lookTarget));
-      const angle = overviewSphere.theta - transitionSphere.theta;
-      transitionSphere.theta += Math.atan2(Math.sin(angle), Math.cos(angle)) * blend;
-      transitionSphere.phi = THREE.MathUtils.lerp(transitionSphere.phi, overviewSphere.phi, blend);
-      transitionSphere.radius = THREE.MathUtils.lerp(transitionSphere.radius, overviewSphere.radius, blend);
-      lookTarget.lerp(desiredTarget, blend);
-      camera.position.setFromSpherical(transitionSphere).add(lookTarget);
-    } else {
-      camera.position.lerp(desiredPosition, blend);
-      lookTarget.lerp(desiredTarget, blend);
-    }
-    camera.lookAt(lookTarget);
-
-    const positionTolerance = overview ? 0.3 : mode === 'FOLLOW_CAR' ? 3.5 : 0.3;
-    const targetTolerance = mode === 'FOLLOW_CAR' ? 5.5 : 0.8;
-    const targetSettled = mode === 'CORNER_CAM' || lookTarget.distanceToSquared(desiredTarget) < targetTolerance ** 2;
-    const poseSettled = camera.position.distanceToSquared(desiredPosition) < positionTolerance ** 2 && targetSettled;
-    const movingChaseSettled = mode === 'FOLLOW_CAR' && driver && followTransitionSeconds >= 1.6;
-    if (transitioning && (poseSettled || movingChaseSettled)) {
-      transitioning = false;
-      if (overview) {
-        controls.target.copy(desiredTarget);
-        camera.position.copy(desiredPosition);
-        lookTarget.copy(desiredTarget);
-        controls.enabled = true;
-        controls.update();
-      }
-    }
-  }
-
-  return {
-    setMode(nextMode) {
-      if (mode === nextMode) return;
-      if (controls.enabled) {
-        // Flush the last drag's damping without carrying it into the new mode.
-        const currentPosition = camera.position.clone();
-        const currentTarget = controls.target.clone();
-        controls.enableDamping = false;
-        controls.update();
-        controls.enableDamping = true;
-        controls.target.copy(currentTarget);
-        camera.position.copy(currentPosition);
-        lookTarget.copy(currentTarget);
-        camera.lookAt(lookTarget);
-      }
-      mode = nextMode;
-      controls.enabled = false;
-      transitioning = true;
-      followedDriver = undefined;
-      configureControls();
-    },
-    setCorner(cornerNumber) {
-      const selected = circuit.corners.find((candidate) => candidate.number === cornerNumber);
-      if (!selected || selected === corner) return;
-      corner = selected;
-      if (mode === 'CORNER_CAM') transitioning = true;
-    },
-    getMode: () => mode,
-    update,
-    resize(width, height) {
-      if (width <= 0 || height <= 0) return;
-      const previousDistance = overheadDistance();
-      camera.aspect = width / height;
-      configureControls();
-      if (!transitioning && (mode === 'TOP_DOWN' || mode === 'ORBIT')) {
-        // Keep the current pan, orbit angle and zoom relative to the framed circuit.
-        transitionOffset.copy(camera.position).sub(controls.target);
-        transitionOffset.multiplyScalar(overheadDistance() / previousDistance);
-        camera.position.copy(controls.target).add(transitionOffset);
-        controls.update();
-      }
-    },
-    dispose() {
-      controls.dispose();
-      domElement.style.touchAction = originalTouchAction;
-      domElement.removeEventListener('pointerdown', pointerDown, true);
-      domElement.removeEventListener('pointermove', pointerMove, true);
-      domElement.removeEventListener('pointerup', pointerEnd, true);
-      domElement.removeEventListener('pointercancel', pointerEnd, true);
-      domElement.removeEventListener('click', click, true);
-    },
+    target.lerp(aim, snap ? 1 : 1 - Math.exp(-dt * 10));
+    cam.position.copy(v).add(offset);
+    cam.lookAt(v.add(target));
+    cam.fov = fov;
+    cam.near = map ? 10 : on ? 0.035 : 0.13;
+    cam.updateProjectionMatrix();
+    last = key;
+    return offset.length();
   };
 }

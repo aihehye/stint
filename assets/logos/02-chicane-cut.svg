@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <title>Stint — 02 Chicane Cut</title>
+  <defs>
+    <linearGradient id="c2-kerb" gradientUnits="userSpaceOnUse" x1="54" y1="22" x2="84" y2="34">
+      <stop offset="0%" stop-color="#FF3D2E"/>
+      <stop offset="100%" stop-color="#D41919"/>
+    </linearGradient>
+  </defs>
+  <path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="#F4F0E6"/>
+  <path d="M54 3 C90.4 3, 105 17.6, 105 54 C105 90.4, 90.4 105, 54 105 C17.6 105, 3 90.4, 3 54 C3 17.6, 17.6 3, 54 3 Z" fill="none" stroke="#DDD6C7" stroke-width="1.1"/>
+  <!-- Tactile shadow -->
+  <g opacity="0.14" transform="translate(0, 3)">
+    <path d="M 75 28 H 46 C 32 28, 32 54, 47 54 H 61 C 76 54, 76 80, 62 80 H 33" fill="none" stroke="#141416" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <!-- Main sculpted S-chicane ribbon -->
+  <path d="M 75 28 H 46 C 32 28, 32 54, 47 54 H 61 C 76 54, 76 80, 62 80 H 33" fill="none" stroke="#151518" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Crisp bone gap + signal red exit straight (overtake exit!) -->
+  <line x1="56" y1="28" x2="61" y2="28" stroke="#F4F0E6" stroke-width="18"/>
+  <line x1="61" y1="28" x2="77" y2="28" stroke="url(#c2-kerb)" stroke-width="14.5" stroke-linecap="round"/>
+  <!-- Matching red launch dot at entry -->
+  <circle cx="33" cy="80" r="3.6" fill="#F4F0E6"/>
+</svg>

@@ -1,378 +1,563 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SILVERSTONE_CIRCUIT } from './data/silverstoneCircuit';
-import { createRaceEngine } from './services/openF1Service';
-import { radioAudioEngine } from './services/radioAudioEngine';
-import type {
-  AnalysisOverlays,
-  CameraMode,
-  DriverComparisonData,
-  DriverInfo,
-  DriverRaceState,
-  KeyMoment,
-  RaceSessionMeta,
-  RaceSnapshot,
-  TeamRadioClip,
-} from './types/f1';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { raceSound } from './services/raceSound';
+import { Volume2, VolumeX, ChevronDown, Maximize, Minimize, SunMoon, Activity, Radio } from 'lucide-react';
+import { MIAMI, loadRace, type Race, type Session } from './services/openF1Service';
 import { F1Viewport3D } from './components/F1Viewport3D';
-import FlagBanner from './components/FlagBanner';
-import TopControlBar from './components/TopControlBar';
-import TimingTower from './components/TimingTower';
 import DriverDetailCard from './components/DriverDetailCard';
+import SessionBrowser from './components/TopControlBar';
 import CircuitAnalysisPanel from './components/CircuitAnalysisPanel';
 import PlaybackBar from './components/PlaybackBar';
+import { FLAG_META, TYRE_COLORS, type AnalysisOverlays, type CameraMode } from './types/f1';
 
-const EMPTY_WAVEFORM = new Array<number>(24).fill(0.06);
-
+const cameras: Record<CameraMode, string> = {
+  ORBIT: 'Heli',
+  CORNER_CAM: 'Trackside',
+  FOLLOW_CAR: 'Chase',
+  ONBOARD: 'T-Cam',
+  TOP_DOWN: 'Map',
+  TYRES: 'Tyres',
+};
 export default function App() {
-  const engine = useMemo(() => createRaceEngine(SILVERSTONE_CIRCUIT), []);
-
-  const [drivers, setDrivers] = useState<DriverInfo[]>(() => engine.getDrivers());
-  const [sessions, setSessions] = useState<RaceSessionMeta[]>(() => engine.getSessions());
-  const [activeSession, setActiveSession] = useState<RaceSessionMeta>(() =>
-    engine.getActiveSession()
-  );
-  const [loadingSession, setLoadingSession] = useState(false);
-  const [realRadioCount, setRealRadioCount] = useState(0);
-  const [radioVersion, setRadioVersion] = useState(0);
-
-  // Playback & race clock state
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [speed, setSpeed] = useState(1);
-  const timeRef = useRef<number>(24); // Start right in the Lap 1/2 action
-  const isPlayingRef = useRef<boolean>(isPlaying);
-  const speedRef = useRef<number>(speed);
-  isPlayingRef.current = isPlaying;
-  speedRef.current = speed;
-
-  // Live 60fps race states ref for Three.js + throttled HUD snapshot
-  const initialSnapshot = useMemo(() => engine.getSnapshot(timeRef.current), [engine]);
-  const raceStatesRef = useRef<DriverRaceState[]>(initialSnapshot.drivers);
-  const [snapshot, setSnapshot] = useState<RaceSnapshot>(initialSnapshot);
-
-  // Camera & selection state
-  const [cameraMode, setCameraMode] = useState<CameraMode>('ORBIT');
-  const [selectedCornerNumber, setSelectedCornerNumber] = useState<number>(
-    SILVERSTONE_CIRCUIT.corners[0].number
-  );
-  const [selectedDriverNumber, setSelectedDriverNumber] = useState<number | null>(1); // Default to #1 VER
-
-  // Circuit & corner analysis state
-  const [showAnalysisPanel, setShowAnalysisPanel] = useState(false);
-  const [overlays, setOverlays] = useState<AnalysisOverlays>({
-    showSpeedHeatmap: false,
-    showBrakingZones: true,
-    showDrsZones: true,
-    showCornerMarkers: true,
-    showRacingLineComparison: false,
-    compareDriverA: 1,
-    compareDriverB: 4,
-  });
-
-  // Team Radio playback state
-  const [playingClipId, setPlayingClipId] = useState<string | null>(null);
-  const [waveformLevels, setWaveformLevels] = useState<number[]>(EMPTY_WAVEFORM);
-
-  const driversMap = useMemo(() => {
-    const map = new Map<number, DriverInfo>();
-    for (const d of drivers) map.set(d.driverNumber, d);
-    return map;
-  }, [drivers]);
-
-  const keyMoments = useMemo(() => engine.getKeyMoments(), [engine, activeSession]);
-
-  const allRadioClips = useMemo(() => engine.getRadioClips(), [engine, radioVersion, activeSession]);
-
-  const radioDriverNumbers = useMemo(() => {
-    const set = new Set<number>();
-    for (const clip of allRadioClips) set.add(clip.driverNumber);
-    return set;
-  }, [allRadioClips]);
-
-  const selectedDriverInfo = useMemo(
-    () => (selectedDriverNumber !== null ? driversMap.get(selectedDriverNumber) ?? null : null),
-    [selectedDriverNumber, driversMap]
-  );
-
-  const selectedDriverState = useMemo(
-    () =>
-      selectedDriverNumber !== null
-        ? snapshot.drivers.find((d) => d.driverNumber === selectedDriverNumber) ?? null
-        : null,
-    [selectedDriverNumber, snapshot.drivers]
-  );
-
-  const selectedDriverRadioClips = useMemo(
-    () =>
-      selectedDriverNumber !== null
-        ? allRadioClips.filter((c) => c.driverNumber === selectedDriverNumber)
-        : [],
-    [selectedDriverNumber, allRadioClips]
-  );
-
-  const comparison: DriverComparisonData | null = useMemo(() => {
-    if (overlays.compareDriverA === null || overlays.compareDriverB === null) return null;
-    if (overlays.compareDriverA === overlays.compareDriverB) return null;
-    return engine.getDriverComparison(
-      overlays.compareDriverA,
-      overlays.compareDriverB,
-      snapshot.currentLap
+  const [race, setRace] = useState<Race>(),
+    [browser, open] = useState(false),
+    [busy, loading] = useState('Loading Silverstone'),
+    [error, warn] = useState('');
+  const request = useRef(0);
+  async function choose(s?: Session) {
+    const id = ++request.current;
+    open(false);
+    warn('');
+    loading(
+      s && s !== MIAMI
+        ? 'Fetching ' + s.meeting_name + ' · ' + s.session_name
+        : s === MIAMI
+          ? 'Loading Miami'
+          : 'Loading Silverstone',
     );
-  }, [engine, overlays.compareDriverA, overlays.compareDriverB, snapshot.currentLap]);
-
-  // Background OpenF1 discovery & real .mp3 team radio hydration on mount
+    try {
+      const r = await loadRace(s);
+      if (request.current === id) setRace(r);
+    } catch (e) {
+      if (request.current === id) warn((e as Error).message);
+    } finally {
+      if (request.current === id) loading('');
+    }
+  }
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const [fetchedSessions, hydratedCount] = await Promise.all([
-        engine.fetchOpenF1Sessions().catch(() => engine.getSessions()),
-        engine.hydrateRealOpenF1Radio().catch(() => 0),
-      ]);
-      if (cancelled) return;
-      setSessions(fetchedSessions);
-      setRealRadioCount(hydratedCount);
-      setRadioVersion((v) => v + 1);
-    })();
+    void choose();
+  }, []);
+  return (
+    <>
+      {race && (
+        <Feed
+          key={race.meta.session_key + String(race.offline)}
+          race={race}
+          browse={() => open(true)}
+          warn={warn}
+        />
+      )}
+      {browser && <SessionBrowser close={() => open(false)} choose={choose} />}
+      {busy && (
+        <div className="notice">
+          {busy}…{' '}
+          {race && (
+            <button
+              onClick={() => {
+                request.current++;
+                loading('');
+              }}
+            >
+              Cancel
+            </button>
+          )}
+        </div>
+      )}
+      {error && (
+        <button className="notice" onClick={() => warn('')}>
+          {error} ×
+        </button>
+      )}
+    </>
+  );
+}
+function Feed({ race, browse, warn }: { race: Race; browse: () => void; warn: (s: string) => void }) {
+  const { drivers, circuit } = race;
+  const [snap, sync] = useState(() => race.snapshot(race.initial));
+  const frame = useRef(snap),
+    time = useRef(race.initial);
+  const [mode, camera] = useState<CameraMode>('FOLLOW_CAR'),
+    [selected, select] = useState(
+      race.offline ? 4 : snap.drivers[0]?.driverNumber || drivers[0].driverNumber,
+    );
+  const [cinema, hide] = useState(false),
+    [tower, expand] = useState(true),
+    [twilight, dusk] = useState(false);
+  const [playing, play] = useState(true),
+    [speed, rate] = useState(1),
+    [edge, follow] = useState(race.live);
+  const [buffering, buffer] = useState(false),
+    [panel, show] = useState(false),
+    [revision, revise] = useState(0);
+  const [overlays, overlay] = useState<AnalysisOverlays>({
+    showSpeedHeatmap: false,
+    showBrakingZones: false,
+    showDrsZones: false,
+    showCornerMarkers: false,
+    showRacingLineComparison: false,
+    compareDriverA: drivers[0].driverNumber,
+    compareDriverB: drivers[1]?.driverNumber ?? null,
+  });
+  const comparison = useMemo(
+    () =>
+      panel && overlays.compareDriverA && overlays.compareDriverB
+        ? race.compare(overlays.compareDriverA, overlays.compareDriverB, snap.currentLap)
+        : null,
+    [overlays, panel, snap.currentLap, race, revision],
+  );
+  const laps = useMemo(() => race.lapTimes(), [race, revision]),
+    events = useMemo(() => race.moments(), [race, revision]);
+  const clips = useMemo(
+    () => race.radio().filter((r) => r.driverNumber === selected),
+    [race, revision, selected],
+  );
+  const [sound, setSound] = useState<ReturnType<typeof raceSound>>();
+  const [strategy, setStrategy] = useState(false);
+  useEffect(() => () => sound?.close(), [sound]);
+  const [details, detail] = useState(false);
+  const [audio, setAudio] = useState<HTMLAudioElement>();
+  useEffect(() => () => audio?.pause(), [audio]);
+  const sequence = useRef(0),
+    waiting = useRef(false);
+  function update(t: number) {
+    time.current = t;
+    frame.current = race.snapshot(t);
+    sync(frame.current);
+  }
+  async function seek(sec: number) {
+    const id = ++sequence.current;
+    follow(false);
+    waiting.current = true;
+    const t = Math.max(0, Math.min(sec, race.duration()));
+    if (!race.offline) buffer(true);
+    try {
+      if (!race.offline) await new Promise((r) => setTimeout(r, 160));
+      if (sequence.current !== id) return;
+      await race.buffer(t);
+      if (sequence.current === id) {
+        update(t);
+        revise((v) => v + 1);
+      }
+    } catch (e) {
+      warn((e as Error).message);
+      play(false);
+    } finally {
+      if (sequence.current === id) {
+        waiting.current = false;
+        buffer(false);
+      }
+    }
+  }
+  useEffect(() => {
+    if (!race.live) return;
+    let stopped = false,
+      n = 0;
+    async function tick() {
+      if (stopped || Date.now() > Date.parse(race.meta.date_end) + 9000) return;
+      try {
+        const refresh = ++n % 4 === 0;
+        await race.poll(refresh);
+        if (refresh) revise((v) => v + 1);
+      } catch (e) {
+        warn((e as Error).message);
+        follow(false);
+        play(false);
+        return;
+      }
+      setTimeout(tick, 3800);
+    }
+    void tick();
     return () => {
-      cancelled = true;
-      radioAudioEngine.stop();
+      stopped = true;
     };
-  }, [engine]);
-
-  // Main 60fps simulation loop + 15fps HUD/waveform sync
+  }, [race]);
   useEffect(() => {
-    let rafId = 0;
-    let lastTs = performance.now();
-    let lastHudSync = 0;
-
+    let last = performance.now(),
+      hud = 0,
+      id = 0,
+      prefetch = -1;
     const tick = (now: number) => {
-      rafId = requestAnimationFrame(tick);
-      const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
-      lastTs = now;
-
-      const totalDur = activeSession.totalDurationSec || 480;
-      if (isPlayingRef.current) {
-        timeRef.current += dt * speedRef.current;
-        if (timeRef.current > totalDur) {
-          timeRef.current = 0;
+      id = requestAnimationFrame(tick);
+      const dt = Math.min(0.3, (now - last) / 1000);
+      last = now;
+      if (waiting.current || !playing) return;
+      let t = edge ? race.duration() : time.current + speed * dt;
+      if (t > race.duration()) {
+        if (race.live) {
+          follow(true);
+          return;
+        }
+        t = 0;
+      }
+      if (!race.offline && !edge) {
+        const bucket = Math.floor(t / 120);
+        if (t % 120 > 80 && prefetch !== bucket && race.duration() > (bucket + 1) * 120) {
+          prefetch = bucket;
+          void race.buffer((bucket + 1) * 120).catch(() => {});
+        }
+        if (bucket !== Math.floor(time.current / 120)) {
+          void seek(t);
+          return;
         }
       }
-
-      const snap = engine.getSnapshot(timeRef.current);
-      raceStatesRef.current = snap.drivers;
-
-      if (now - lastHudSync >= 65) {
-        lastHudSync = now;
-        setSnapshot(snap);
-        if (radioAudioEngine.isPlaying()) {
-          setWaveformLevels(radioAudioEngine.getWaveformLevels(24));
-        }
+      time.current = t;
+      frame.current = race.snapshot(t);
+      if (now - hud > 70) {
+        sync(frame.current);
+        hud = now;
       }
     };
-
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [engine, activeSession]);
-
-  // Keyboard shortcuts
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [playing, speed, edge, race]);
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    function key(e: KeyboardEvent) {
+      if (/INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement).tagName)) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        setIsPlaying((p) => !p);
-      } else if (e.key === '1') {
-        setCameraMode('TOP_DOWN');
-      } else if (e.key === '2') {
-        setCameraMode('ORBIT');
-      } else if (e.key === '3') {
-        setCameraMode('FOLLOW_CAR');
-      } else if (e.key === '4') {
-        setCameraMode('CORNER_CAM');
-      } else if (e.key.toLowerCase() === 'a') {
-        setShowAnalysisPanel((v) => !v);
+        follow(false);
+        play((p) => !p);
       }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  const handleSelectSession = useCallback(
-    async (sessionKey: number | 'preloaded') => {
-      setLoadingSession(true);
-      radioAudioEngine.stop();
-      setPlayingClipId(null);
-      setWaveformLevels(EMPTY_WAVEFORM);
-      try {
-        const nextMeta = await engine.loadOpenF1Session(sessionKey);
-        setActiveSession(nextMeta);
-        setDrivers(engine.getDrivers());
-        const clips = engine.getRadioClips();
-        setRealRadioCount(clips.filter((c) => c.source === 'openf1' && Boolean(c.recordingUrl)).length);
-        setRadioVersion((v) => v + 1);
-        timeRef.current = 18;
-        const fresh = engine.getSnapshot(timeRef.current);
-        raceStatesRef.current = fresh.drivers;
-        setSnapshot(fresh);
-      } finally {
-        setLoadingSession(false);
+      const view = (Object.keys(cameras) as CameraMode[])[+e.key - 1];
+      if (view) camera(view);
+      if (e.key === 'c' || e.key === 'C') hide((v) => !v);
+      if (e.key === 'Escape') {
+        hide(false);
+        show(false);
+        detail(false);
       }
-    },
-    [engine]
-  );
-
-  const handlePlayClip = useCallback((clip: TeamRadioClip) => {
-    setPlayingClipId(clip.id);
-    void radioAudioEngine.playClip(clip, () => {
-      setPlayingClipId(null);
-      setWaveformLevels(EMPTY_WAVEFORM);
-    });
+    }
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
   }, []);
-
-  const handleStopRadio = useCallback(() => {
-    radioAudioEngine.stop();
-    setPlayingClipId(null);
-    setWaveformLevels(EMPTY_WAVEFORM);
-  }, []);
-
-  const handleSelectDriver = useCallback((driverNumber: number) => {
-    setSelectedDriverNumber(driverNumber);
-  }, []);
-
-  const handlePlayDriverRadio = useCallback(
-    (driverNumber: number) => {
-      setSelectedDriverNumber(driverNumber);
-      const clips = engine.getRadioClips(driverNumber);
-      if (clips.length === 0) return;
-      // Pick the clip closest to current race time, preferring real OpenF1 MP3s
-      const curTime = timeRef.current;
-      const sorted = [...clips].sort((a, b) => {
-        const realBoostA = a.recordingUrl ? -30 : 0;
-        const realBoostB = b.recordingUrl ? -30 : 0;
-        return Math.abs(a.timestampSec - curTime) + realBoostA - (Math.abs(b.timestampSec - curTime) + realBoostB);
-      });
-      handlePlayClip(sorted[0]);
-    },
-    [engine, handlePlayClip]
-  );
-
-  const handleSeek = useCallback(
-    (timeSec: number) => {
-      timeRef.current = Math.max(0, Math.min(activeSession.totalDurationSec, timeSec));
-      const snap = engine.getSnapshot(timeRef.current);
-      raceStatesRef.current = snap.drivers;
-      setSnapshot(snap);
-    },
-    [engine, activeSession.totalDurationSec]
-  );
-
-  const handleJumpToMoment = useCallback(
-    (moment: KeyMoment) => {
-      handleSeek(moment.timeSec);
-      if (moment.focusDriverNumber !== undefined) {
-        setSelectedDriverNumber(moment.focusDriverNumber);
-      }
-      setIsPlaying(true);
-    },
-    [handleSeek]
-  );
-
-  const handleFocusCorner = useCallback((cornerNumber: number) => {
-    setSelectedCornerNumber(cornerNumber);
-    setCameraMode('CORNER_CAM');
-  }, []);
-
+  const info = (n: number) => drivers.find((d) => d.driverNumber === n)!;
+  const focus = snap.drivers.find((d) => d.driverNumber === selected) || snap.drivers[0];
+  const driver = focus && info(focus.driverNumber),
+    car = focus?.telemetry;
+  const flag = FLAG_META[snap.flag];
   return (
-    <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden' }}>
-      {/* Full-bleed 3D WebGL Circuit & Cars */}
+    <>
       <F1Viewport3D
-        circuit={SILVERSTONE_CIRCUIT}
-        drivers={drivers}
-        driversMap={driversMap}
-        raceStatesRef={raceStatesRef}
-        cameraMode={cameraMode}
-        selectedCornerNumber={selectedCornerNumber}
-        selectedDriverNumber={selectedDriverNumber}
-        overlays={overlays}
-        comparison={comparison}
-        onSelectDriver={handleSelectDriver}
+        {...{ race, frame, mode, selected, overlays, comparison, twilight, select }}
+        sound={sound}
+        audible={playing && !buffering}
+        error={warn}
       />
-
-      {/* Top Broadcast Control Bar */}
-      <TopControlBar
-        cameraMode={cameraMode}
-        onCameraModeChange={setCameraMode}
-        corners={SILVERSTONE_CIRCUIT.corners}
-        selectedCornerNumber={selectedCornerNumber}
-        onSelectCorner={setSelectedCornerNumber}
-        sessions={sessions}
-        activeSession={activeSession}
-        onSelectSession={handleSelectSession}
-        loadingSession={loadingSession}
-        realRadioCount={realRadioCount}
-        showAnalysisPanel={showAnalysisPanel}
-        onToggleAnalysisPanel={() => setShowAnalysisPanel((v) => !v)}
-      />
-
-      {/* Race Control Flag Banner */}
-      <FlagBanner
-        flag={snapshot.flag}
-        message={snapshot.flagMessage}
-        lap={snapshot.currentLap}
-        totalLaps={snapshot.totalLaps}
-      />
-
-      {/* Left Broadcast Timing Tower */}
-      <TimingTower
-        drivers={snapshot.drivers}
-        driversMap={driversMap}
-        selectedDriverNumber={selectedDriverNumber}
-        onSelectDriver={handleSelectDriver}
-        radioDriverNumbers={radioDriverNumbers}
-        onPlayDriverRadio={handlePlayDriverRadio}
-      />
-
-      {/* Right Panel: Circuit Analysis OR Selected Driver Telemetry & Team Radio */}
-      {showAnalysisPanel ? (
-        <CircuitAnalysisPanel
-          overlays={overlays}
-          onChangeOverlays={setOverlays}
-          drivers={drivers}
-          comparison={comparison}
-          onFocusCorner={handleFocusCorner}
-          onClose={() => setShowAnalysisPanel(false)}
-        />
-      ) : (
-        selectedDriverInfo &&
-        selectedDriverState && (
-          <DriverDetailCard
-            driver={selectedDriverInfo}
-            state={selectedDriverState}
-            radioClips={selectedDriverRadioClips}
-            playingClipId={playingClipId}
-            waveformLevels={waveformLevels}
-            onPlayClip={handlePlayClip}
-            onStopRadio={handleStopRadio}
-            onFollowCar={() => setCameraMode('FOLLOW_CAR')}
-            onClose={() => setSelectedDriverNumber(null)}
+      <button
+        className={'cinema ' + (cinema ? 'quiet' : '')}
+        title="Cinema mode (C)"
+        aria-label="Cinema mode"
+        onClick={() => hide(!cinema)}
+      >
+        {cinema ? <Minimize size={17} /> : <Maximize size={17} />}
+      </button>
+      {!cinema && (
+        <>
+          <header>
+            <b className="brand">
+              <i />
+              PITWALL
+            </b>
+            <button className="archive" onClick={browse}>
+              {race.meta.meeting_name} · {race.meta.year} <ChevronDown size={15} />
+            </button>
+            <nav>
+              {(Object.keys(cameras) as CameraMode[]).map((k, i) => (
+                <button
+                  key={k}
+                  title={cameras[k] + ' (' + (i + 1) + ')'}
+                  className={mode === k ? 'active' : ''}
+                  onClick={() => {
+                    camera(k);
+                    if (k === 'TYRES') setStrategy(true);
+                  }}
+                >
+                  {cameras[k]}
+                </button>
+              ))}
+            </nav>
+            <div className="tools">
+              <button
+                title={sound ? 'Mute engine' : 'Enable engine sound'}
+                aria-label="Engine sound"
+                aria-pressed={!!sound}
+                onClick={() => setSound(sound ? undefined : raceSound(warn))}
+              >
+                {sound ? <Volume2 size={17} /> : <VolumeX size={17} />}
+              </button>
+              <button title="Analysis" aria-label="Analysis" onClick={() => show(!panel)}>
+                <Activity size={17} />
+              </button>
+              <button title="Toggle twilight" aria-label="Toggle twilight" onClick={() => dusk(!twilight)}>
+                <SunMoon size={17} />
+              </button>
+            </div>
+          </header>
+          <aside className={strategy ? 'tower strategy' : 'tower'}>
+            <div className="row">
+              <button className="lap" onClick={() => expand(!tower)}>
+                {tower ? '−' : '+'} LAP
+              </button>
+              <select
+                aria-label="Jump to lap"
+                value={snap.currentLap}
+                onChange={(e) => void seek(laps.find((l) => l.lap === +e.target.value)?.time || 0)}
+              >
+                {laps.map((l) => (
+                  <option key={l.lap} value={l.lap}>
+                    {l.lap} / {laps.at(-1)?.lap}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flag" style={{ color: flag.fg, background: flag.bg }}>
+              {flag.label}
+            </div>
+            <button
+              className="compare"
+              title="S = Soft, M = Medium, H = Hard, I = Intermediate, W = Wet. Age is completed laps on this set."
+              onClick={() => setStrategy(!strategy)}
+            >
+              {strategy ? 'Show gaps' : 'Compare tyres & stops'}
+            </button>
+            {strategy && tower && <div className="colheads">DRIVER　 TYRE　 AGE　 STOPS</div>}
+            {tower && (
+              <div className="order">
+                {snap.drivers.map((d) => {
+                  const who = info(d.driverNumber),
+                    tyre = TYRE_COLORS[d.compound];
+                  return (
+                    <button
+                      className={d.driverNumber === selected ? 'chosen' : ''}
+                      key={d.driverNumber}
+                      onClick={() => select(d.driverNumber)}
+                    >
+                      <small>{d.position === 99 ? '–' : d.position}</small>
+                      <b style={{ borderColor: who.teamColor }}>{who.code}</b>
+                      {strategy ? (
+                        <>
+                          <strong style={{ color: tyre?.hex }}>{tyre?.short}</strong>
+                          <small>{d.tyreAgeLaps}L</small>
+                          <small>{d.inPit ? 'PIT' : d.pitStops}</small>
+                        </>
+                      ) : (
+                        <>
+                          <small>
+                            {d.inPit
+                              ? 'PIT'
+                              : d.position === 1
+                                ? 'Leader'
+                                : Number.isFinite(d.gapToLeaderSec)
+                                  ? '+' + d.gapToLeaderSec.toFixed(2)
+                                  : '—'}
+                          </small>
+                          <strong style={{ color: tyre?.hex }}>{tyre?.short}</strong>
+                        </>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </aside>
+          {snap.flagMessage && <div className="racecontrol">{snap.flagMessage}</div>}
+          <div className="source">
+            {edge
+              ? 'LIVE · 9s DELAY'
+              : race.miami
+                ? 'REPLAY · SAFETY CAR & PITS'
+                : race.offline
+                  ? 'REPLAY · OPENING LAPS'
+                  : 'REPLAY'}{' '}
+            &nbsp; / &nbsp; {circuit.name} · {race.meta.session_name}
+            {race.live && !edge && (
+              <button
+                onClick={() => {
+                  rate(1);
+                  play(true);
+                  follow(true);
+                }}
+              >
+                Go live
+              </button>
+            )}
+          </div>
+          <div className="eventPicker">
+            <select
+              aria-label="Jump to event"
+              value=""
+              onChange={(e) => {
+                const m = events[+e.target.value];
+                if (!m) return;
+                if (m.focusDriverNumber) select(m.focusDriverNumber);
+                if (m.type === 'PIT' || m.description === 'SAFETY CAR DEPLOYED') camera('FOLLOW_CAR');
+                void seek(m.timeSec);
+                rate(1);
+                play(true);
+              }}
+            >
+              <option value="" disabled>
+                Race events
+              </option>
+              {events.map((m, i) => (
+                <option key={m.id + i} value={i}>
+                  {m.type === 'PIT' ? m.title + ' · ' + m.description : m.description.slice(0, 68)}
+                </option>
+              ))}
+            </select>
+            {race.miami && (
+              <button
+                onClick={() => {
+                  select(4);
+                  camera('FOLLOW_CAR');
+                  void seek(233);
+                  rate(1);
+                  play(true);
+                }}
+              >
+                Norris pit stop
+              </button>
+            )}
+          </div>
+          {snap.flag === 'SAFETY_CAR' && <div className="scStatus">SC · Estimated position</div>}
+          {panel ? (
+            <CircuitAnalysisPanel
+              {...{ drivers, overlays, comparison }}
+              onChangeOverlays={overlay}
+              onFocusCorner={(n) => {
+                const t = race.cornerTime(n, selected, snap.currentLap);
+                if (t === undefined) {
+                  warn('This corner is outside the buffered lap.');
+                  return;
+                }
+                void seek(t);
+                camera('CORNER_CAM');
+              }}
+              onClose={() => show(false)}
+            />
+          ) : driver && car && details ? (
+            <DriverDetailCard
+              driver={driver}
+              state={focus}
+              radioClips={clips}
+              playingClipId={audio && !audio.paused ? audio.src : null}
+              waveformLevels={[]}
+              onPlayClip={(clip) => {
+                if (!clip.recordingUrl) return;
+                const sound = new Audio(clip.recordingUrl);
+                setAudio(sound);
+                sound.play().catch(() => warn('Radio recording unavailable.'));
+              }}
+              onStopRadio={() => {
+                audio?.pause();
+                setAudio(undefined);
+              }}
+              onFollowCar={() => camera('FOLLOW_CAR')}
+              onClose={() => detail(false)}
+            />
+          ) : (
+            driver &&
+            car && (
+              <section className="telemetry" style={{ borderColor: driver.teamColor }}>
+                <div className="row">
+                  <em>{driver.driverNumber}</em>
+                  <button title="Driver details and radio" onClick={() => detail(true)}>
+                    {driver.fullName}
+                  </button>
+                  {!!clips.length && (
+                    <button
+                      aria-label="Team radio"
+                      onClick={() => {
+                        if (audio && !audio.paused) {
+                          audio.pause();
+                          setAudio(undefined);
+                          return;
+                        }
+                        const clip = clips.reduce((a, b) =>
+                          Math.abs(b.timestampSec - time.current) < Math.abs(a.timestampSec - time.current)
+                            ? b
+                            : a,
+                        );
+                        const sound = new Audio(clip.recordingUrl!);
+                        setAudio(sound);
+                        sound.play().catch(() => warn('Radio recording unavailable.'));
+                      }}
+                    >
+                      <Radio size={15} />
+                    </button>
+                  )}
+                </div>
+                <div className="stint">
+                  <b style={{ color: TYRE_COLORS[focus.compound]?.hex }}>
+                    {TYRE_COLORS[focus.compound]?.label}
+                  </b>{' '}
+                  · {focus.tyreAgeLaps} laps · {focus.pitStops} {focus.pitStops === 1 ? 'stop' : 'stops'}
+                </div>
+                {focus.pit && (
+                  <div className="pitStatus">
+                    PIT LANE {focus.pit.elapsed.toFixed(1)} / {focus.pit.lane.toFixed(1)} s<br />
+                    SERVICE {focus.pit.estimated ? '~' : ''}
+                    {(focus.pit.service * focus.pit.progress).toFixed(1)} s
+                  </div>
+                )}
+                <div className="speed">
+                  {car.speedKph}
+                  <small>KM/H</small>
+                  <span className={car.drsOpen ? 'drs' : ''}>DRS</span>
+                  <b>{car.gear || 'N'}</b>
+                </div>
+                {['THR', 'BRK'].map((k, i) => (
+                  <div className="pedal" key={k}>
+                    {k}
+                    <div>
+                      <i
+                        style={{
+                          width: (i ? car.brake : car.throttle) + '%',
+                          background: i ? '#ff3044' : '#00ed99',
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )
+          )}
+          <PlaybackBar
+            isPlaying={playing}
+            onTogglePlay={() => {
+              follow(false);
+              play(!playing);
+            }}
+            speed={speed}
+            onChangeSpeed={(v) => {
+              follow(false);
+              rate(v);
+            }}
+            currentTimeSec={snap.sessionTimeSec}
+            totalDurationSec={snap.totalDurationSec}
+            onSeek={seek}
+            keyMoments={events}
+            onJumpToMoment={(m) => {
+              void seek(m.timeSec);
+              if (m.focusDriverNumber) select(m.focusDriverNumber);
+              play(true);
+            }}
+            currentLap={snap.currentLap}
+            totalLaps={laps.at(-1)?.lap || 1}
           />
-        )
+        </>
       )}
-
-      {/* Bottom Broadcast Playback & Key Moments Scrubber */}
-      <PlaybackBar
-        isPlaying={isPlaying}
-        onTogglePlay={() => setIsPlaying((p) => !p)}
-        speed={speed}
-        onChangeSpeed={setSpeed}
-        currentTimeSec={snapshot.sessionTimeSec}
-        totalDurationSec={snapshot.totalDurationSec}
-        onSeek={handleSeek}
-        keyMoments={keyMoments}
-        onJumpToMoment={handleJumpToMoment}
-        currentLap={snapshot.currentLap}
-        totalLaps={snapshot.totalLaps}
-      />
-    </div>
+      {!focus && !buffering && <div className="notice">No positions at this time. Try another lap.</div>}
+      {buffering && <div className="notice">Buffering telemetry…</div>}
+    </>
   );
 }

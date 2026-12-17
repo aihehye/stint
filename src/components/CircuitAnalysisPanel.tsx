@@ -20,8 +20,8 @@ type OverlayKey =
 const OVERLAY_ITEMS: { key: OverlayKey; label: string; hint: string; color: string }[] = [
   { key: 'showSpeedHeatmap', label: 'Speed Heatmap', hint: 'Track speed gradient', color: '#ff2d2d' },
   { key: 'showBrakingZones', label: 'Braking Zones', hint: 'Heavy braking markers', color: '#f97316' },
-  { key: 'showDrsZones', label: 'DRS Zones', hint: 'Detection & activation', color: '#22c55e' },
-  { key: 'showCornerMarkers', label: 'Corner Markers', hint: 'T1 – T18 labels', color: '#38bdf8' },
+  { key: 'showDrsZones', label: 'DRS Zones', hint: 'Recorded activation', color: '#22c55e' },
+  { key: 'showCornerMarkers', label: 'Corner Markers', hint: 'Reference braking points', color: '#38bdf8' },
   { key: 'showRacingLineComparison', label: 'Racing Line Comparison', hint: 'A vs B line overlay', color: '#b84dff' },
 ];
 

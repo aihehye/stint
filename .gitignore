@@ -2,3 +2,7 @@
 dist/
 *.blend1
 .DS_Store
+exports/frames/
+__pycache__/
+
+.env

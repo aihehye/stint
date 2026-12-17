@@ -1,846 +1,724 @@
+import { packMotion } from './packMotion';
+import { CatmullRomCurve3, Vector3 } from 'three';
+import { sampleCircuitAtS } from '../data/silverstoneCircuit';
+import { DRIVERS_2024 } from '../data/preloadedRace';
 import type {
   CircuitDefinition,
-  DriverComparisonData,
-  DriverComparisonSample,
   DriverInfo,
   DriverRaceState,
-  DriverTelemetry,
   KeyMoment,
-  RaceSessionMeta,
   RaceSnapshot,
-  SectorStatus,
   TeamRadioClip,
   TrackFlag,
-  TyreCompound,
+  DriverComparisonData,
 } from '../types/f1';
-import { sampleCircuitAtS } from '../data/silverstoneCircuit';
-import {
-  DRIVERS_2024,
-  PRELOADED_KEY_MOMENTS,
-  PRELOADED_RADIO_CLIPS,
-  PRELOADED_SESSION,
-} from '../data/preloadedRace';
 
-const OPENF1_BASE = 'https://api.openf1.org/v1';
-const BRITISH_GP_SESSION_KEY = 9558;
-const TWO_PI = Math.PI * 2;
-const BASE_LAP_SEC = 90.4;
-const TOTAL_DURATION = PRELOADED_SESSION.totalDurationSec;
-const TOTAL_LAPS = PRELOADED_SESSION.totalLaps;
-const DEFAULT_TIMEOUT_MS = 5000;
-
-// ---------------------------------------------------------------------------
-// Small deterministic math helpers
-// ---------------------------------------------------------------------------
-
-const clamp = (value: number, min: number, max: number): number =>
-  value < min ? min : value > max ? max : value;
-
-const fract = (value: number): number => value - Math.floor(value);
-
-const nowMs = (): number =>
-  typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : Date.now();
-
-/** Wrap a normalized track delta into [-0.5, 0.5). */
-const wrapS = (delta: number): number => {
-  let d = delta;
-  while (d >= 0.5) d -= 1;
-  while (d < -0.5) d += 1;
-  return d;
-};
-
-// ---------------------------------------------------------------------------
-// Driver simulation profiles
-// ---------------------------------------------------------------------------
-
-interface StintPlan {
-  startLap: number;
-  compound: TyreCompound;
+export interface Meeting {
+  meeting_key: number;
+  meeting_name: string;
+  year: number;
 }
-
-interface DriverSim {
-  info: DriverInfo;
-  skill: number;
-  phase: number;
-  gridOffset: number;
-  stints: StintPlan[];
+export interface Session extends Meeting {
+  session_key: number;
+  session_name: string;
+  date_start: string;
+  date_end: string;
+  country_name: string;
+  circuit_short_name: string;
+  is_cancelled?: boolean;
 }
-
-interface FlagState {
-  flag: TrackFlag;
-  message: string;
+type Row = Record<string, any>;
+type Pack = Record<string, Row[]>;
+type Sample = number[];
+const base = 'https://api.openf1.org/v1/';
+let next = 0;
+export let bearer = '';
+export function setAccess(token: string) {
+  bearer = token.trim();
 }
-
-/** Rough 2024 competitiveness order, front of the grid first. */
-const PACE_ORDER = [1, 4, 44, 16, 81, 63, 55, 11, 14, 22, 23, 3, 10, 31, 27, 18, 2, 20, 77, 24];
-
-/** Grid order for the start of the replay. */
-const GRID_ORDER = [1, 4, 16, 81, 44, 63, 55, 11, 14, 22, 3, 23, 27, 10, 31, 18, 2, 20, 77, 24];
-
-function buildStints(index: number): StintPlan[] {
-  const startCompound: TyreCompound = index % 5 === 0 ? 'SOFT' : 'MEDIUM';
-  const firstPit = 15 + (index % 8);
-  if (index % 3 !== 0) {
-    return [
-      { startLap: 1, compound: startCompound },
-      { startLap: firstPit, compound: index % 2 === 0 ? 'HARD' : 'MEDIUM' },
-    ];
+async function api(path: string): Promise<Row[]> {
+  for (let i = 0; i < 3; i++) {
+    const wait = Math.max(0, next - Date.now());
+    next = Date.now() + wait + 520;
+    await new Promise((r) => setTimeout(r, wait));
+    const res = await fetch(base + path, {
+      signal: AbortSignal.timeout(45000),
+      headers: bearer ? { Authorization: 'Bearer ' + bearer } : {},
+    });
+    if (res.status === 429 && i < 2) {
+      await new Promise((r) => setTimeout(r, 3000 * (i + 1)));
+      continue;
+    }
+    if ([401, 403].includes(res.status)) throw Error('OpenF1 requires an active access token for live data.');
+    if (
+      res.status === 204 ||
+      (res.status === 404 &&
+        /^(meetings|sessions|position|pit|team_radio|intervals|stints|race_control)\?/.test(path))
+    )
+      return [];
+    if (!res.ok)
+      throw Error('OpenF1 ' + path.split('?')[0] + ' returned ' + res.status + '. Try again shortly.');
+    return res.json();
   }
-  const secondPit = firstPit + 16 + (index % 5);
-  return [
-    { startLap: 1, compound: startCompound },
-    { startLap: firstPit, compound: 'HARD' },
-    { startLap: secondPit, compound: 'SOFT' },
-  ];
+  throw Error('OpenF1 rate limit reached.');
 }
+export const meetings = (year: number) => api('meetings?year=' + year) as Promise<Meeting[]>;
+export async function sessions(m: Meeting) {
+  return (await api('sessions?meeting_key=' + m.meeting_key)).map(
+    (r) => ({ ...r, meeting_name: m.meeting_name }) as Session,
+  );
+}
+const ts = (v: string) => Date.parse(v) / 1000;
 
-function buildDriverSims(): DriverSim[] {
-  const paceRank = new Map<number, number>();
-  PACE_ORDER.forEach((num, i) => paceRank.set(num, i));
-  const gridRank = new Map<number, number>();
-  GRID_ORDER.forEach((num, i) => gridRank.set(num, i));
-
-  return DRIVERS_2024.map((info, idx) => {
-    const pr = paceRank.get(info.driverNumber) ?? idx;
-    const gr = gridRank.get(info.driverNumber) ?? idx;
+function index(a: Sample[], t: number) {
+  let lo = 0,
+    hi = a.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (a[m][0] <= t) lo = m + 1;
+    else hi = m;
+  }
+  return lo - 1;
+}
+function point(a: Sample[], t: number) {
+  const i = Math.max(0, index(a, t)),
+    p = a[i],
+    q = a[i + 1] || p;
+  if (t > p[0] && !a[i + 1] && i > 0) {
+    // Bridge brief live packet delays without extrapolating through a dropout.
+    const before = a[i - 1],
+      scale = Math.min(t - p[0], 0.55) / Math.max(0.1, p[0] - before[0]);
+    return new Vector3(
+      (p[2] + scale * (p[2] - before[2])) / 10,
+      0,
+      -(p[3] + scale * (p[3] - before[3])) / 10,
+    );
+  }
+  const u = Math.max(0, Math.min(1, (t - p[0]) / (q[0] - p[0] || 1)));
+  function value(k: number) {
+    const d = q[k] - p[k],
+      l = (q[k] - (a[i - 1] || p)[k]) * 0.5,
+      r = ((a[i + 2] || q)[k] - p[k]) * 0.5;
+    return p[k] + u * (l + u * (3 * d - 2 * l - r + u * (l + r - 2 * d)));
+  }
+  return new Vector3(value(2) / 10, 0, -value(3) / 10);
+}
+function line(a: Sample[], t: number) {
+  return point(a, t - 0.17)
+    .addScaledVector(point(a, t), 2)
+    .add(point(a, t + 0.17))
+    .multiplyScalar(0.25);
+}
+function driver(r: Row): DriverInfo {
+  const team = r.team_name || 'Independent';
+  const match = DRIVERS_2024.find((d) => team.toLowerCase().includes(d.teamId.replace('_', ' ')));
+  const color = '#' + (r.team_colour || '999999');
+  return {
+    driverNumber: r.driver_number,
+    fullName: r.full_name,
+    code: r.name_acronym,
+    teamId: match?.teamId || 'custom',
+    teamName: team,
+    teamColor: color,
+    accentColor: match?.accentColor || '#ffffff',
+    secondaryColor: match?.secondaryColor || '#121212',
+    helmetColor: DRIVERS_2024.find((d) => d.driverNumber === r.driver_number)?.helmetColor || color,
+    headshotUrl: r.headshot_url,
+  };
+}
+export const MIAMI: Session = {
+  session_key: 9507,
+  meeting_key: 1234,
+  meeting_name: 'Miami Grand Prix',
+  session_name: 'Race',
+  year: 2024,
+  circuit_short_name: 'Miami',
+  country_name: 'United States',
+  date_start: '2024-05-05T20:00:00Z',
+  date_end: '2024-05-05T20:51:20Z',
+};
+export async function loadRace(session?: Session) {
+  const miami = session === MIAMI;
+  const offline = !session || miami;
+  const meta = session || {
+    session_key: 9558,
+    meeting_name: 'British Grand Prix',
+    session_name: 'Race',
+    year: 2024,
+    date_start: '2024-07-07T14:00:00Z',
+    date_end: '2024-07-07T14:08:05Z',
+    circuit_short_name: 'Silverstone',
+    country_name: 'United Kingdom',
+    meeting_key: 1240,
+  };
+  const epoch = ts(meta.date_start);
+  const elapsed = () => Date.now() / 1000 - epoch;
+  const live = !offline && elapsed() < ts(meta.date_end) - epoch;
+  if (elapsed() < 0) throw Error('Scheduled session. Movement becomes available once racing starts.');
+  const query = '?session_key=' + meta.session_key;
+  const data: Pack = offline ? await (await fetch(miami ? '/miami.json' : '/silverstone.json')).json() : {};
+  const fields = ['drivers', 'laps', 'position', 'stints', 'race_control', 'team_radio', 'intervals', 'pit'];
+  async function timing(partial = false) {
+    await Promise.all(
+      fields.map(async (key) => {
+        if (partial && key === 'drivers') return;
+        const tail = partial && ['position', 'intervals', 'race_control', 'team_radio', 'pit'].includes(key);
+        const from = Math.floor(elapsed() - 35);
+        const rows = await api(key + query + (tail ? '&date>=' + iso(from) : ''));
+        data[key] = tail ? [...data[key].filter((r) => ts(r.date) < epoch + from), ...rows] : rows;
+      }),
+    );
+  }
+  function iso(t: number) {
+    return new Date((epoch + t) * 1000).toISOString().slice(0, 19);
+  }
+  if (!offline) await timing();
+  const drivers = data.drivers.map(driver);
+  if (!drivers.length) throw Error('No driver list published yet.');
+  const start = (r: Row) => ts(r.date_start) - epoch;
+  const date = (r: Row) => ts(r.date) - epoch;
+  const laps = () => data.laps.filter((l) => l.date_start).sort((a, b) => start(a) - start(b));
+  const reference = laps()
+    .filter(
+      (l) =>
+        !l.is_pit_out_lap &&
+        l.lap_number > 1 &&
+        l.lap_duration > 25 &&
+        (!offline || (miami ? l.lap_number === 28 && l.driver_number === 4 : l.lap_number === 2)),
+    )
+    .sort((a, b) => a.lap_duration - b.lap_duration)[0];
+  if (!reference) throw Error('Waiting for a complete timed lap to reconstruct the circuit.');
+  const origin = miami ? 2730 : offline ? 187.54 : Math.max(0, start(laps()[0]) - 5);
+  const raceEnd = Math.max(...laps().map((l) => start(l) + (l.lap_duration || 0)));
+  const end = live || offline ? ts(meta.date_end) - epoch : Math.min(ts(meta.date_end) - epoch, raceEnd + 2);
+  const duration = () => Math.max(1, Math.min(end, elapsed() - (live ? 9 : 0)) - origin - (offline ? 1 : 0));
+  const lapTimes = () => {
+    const first = new Map<number, number>();
+    for (const l of laps().filter((l) => !miami || start(l) >= origin))
+      if (!first.has(l.lap_number)) first.set(l.lap_number, Math.max(0, start(l) - origin));
+    return Array.from(first, ([lap, time]) => ({ lap, time })).sort((a, b) => a.lap - b.lap);
+  };
+  const tracks = new Map<number, { loc: Sample[]; car: Sample[] }>();
+  drivers.forEach((d) => tracks.set(d.driverNumber, { loc: [], car: [] }));
+  const windows = new Map<number, Promise<void>>();
+  async function samples(a: number, b: number, only?: number) {
+    const range = '&date>=' + iso(a) + '&date<' + iso(b) + (only ? '&driver_number=' + only : '');
+    const [loc, car] = offline
+      ? [data.location as Sample[], data.car_data as Sample[]]
+      : await Promise.all(
+          ['location', 'car_data'].map(async (key) =>
+            (await api(key + query + range)).map((r) => [
+              date(r),
+              r.driver_number,
+              ...(key === 'location' ? [r.x, r.y] : [r.speed, r.rpm, r.n_gear, r.throttle, r.brake, r.drs]),
+            ]),
+          ),
+        );
+    if (only) return { loc, car };
+    if (!loc.length) throw Error('No location data for this window. Jump to another lap.');
+    for (const [n, tr] of tracks) {
+      for (const [k, arr] of [
+        ['loc', loc],
+        ['car', car],
+      ] as const) {
+        const merged = new Map(tr[k].map((p) => [p[0], p]));
+        for (const p of arr) if (p[1] === n) merged.set(p[0], p);
+        tr[k] = Array.from(merged.values()).sort((a, b) => a[0] - b[0]);
+      }
+    }
+  }
+  function buffer(sec: number) {
+    const i = offline ? 0 : Math.floor(sec / 120);
+    if (!windows.has(i))
+      windows.set(
+        i,
+        samples(origin + i * 120 - 3, origin + i * 120 + 124)
+          .then(() => {})
+          .catch((e) => {
+            windows.delete(i);
+            throw e;
+          }),
+      );
+    return windows.get(i)!;
+  }
+  const firstFlying = laps().find((l) => l.lap_number > 1 && l.lap_duration && !l.is_pit_out_lap);
+  const initial = miami
+    ? 97
+    : live
+      ? duration()
+      : offline
+        ? 14
+        : ['Race', 'Sprint'].includes(meta.session_name)
+          ? 5
+          : Math.max(5, start(firstFlying || reference) - origin + 3);
+  await buffer(initial);
+  const t0 = start(reference),
+    span = reference.lap_duration;
+  const ref = offline
+    ? tracks.get(reference.driver_number)!
+    : (await samples(t0 - 2, t0 + span + 3, reference.driver_number))!;
+  if (ref.loc.length < 60 || !ref.car.length) throw Error('Incomplete reference telemetry.');
+  const raw = ref.loc
+    .filter((p) => p[0] >= t0 && p[0] < t0 + span && (p[2] || p[3]))
+    .map((p) => line(ref.loc, p[0]));
+  if (raw.length < 55 || raw[0].distanceTo(raw.at(-1)!) > 160)
+    throw Error('OpenF1 lap does not form a closed circuit.');
+  // Location timestamps and timing loops have different origins. Anchor
+  // the gantry just beyond the pole sitter when a grid sample is available.
+  if (meta.session_name === 'Race' && !live && !miami) {
+    const leader = data.position.find((r) => r.position === 1);
+    const grid = tracks.get(leader?.driver_number)?.loc;
+    if (grid?.length) {
+      const pole = point(grid, origin + 4);
+      const closest = raw.reduce(
+        (best, v, i) => (pole.distanceToSquared(v) < pole.distanceToSquared(raw[best]) ? i : best),
+        0,
+      );
+      if (pole.distanceTo(raw[closest]) < 25) raw.push(...raw.splice(0, (closest + 1) % raw.length));
+    }
+  }
+  const curve = new CatmullRomCurve3(raw, true);
+  curve.arcLengthDivisions = 4000;
+  const lengthMeters = curve.getLength(),
+    count = Math.ceil(lengthMeters / 3);
+  const center = curve.getSpacedPoints(count).slice(0, count);
+  const at = (i: number) => center[(i + count) % count];
+  const points = center.map((p, i) => {
+    const smooth = at(i - 2)
+      .clone()
+      .add(at(i - 1))
+      .addScaledVector(p, 2)
+      .add(at(i + 1))
+      .add(at(i + 2))
+      .multiplyScalar(1 / 6);
+    const row = ref.loc.reduce((a, b) =>
+      Math.hypot(b[2] / 10 - p.x, b[3] / 10 + p.z) < Math.hypot(a[2] / 10 - p.x, a[3] / 10 + p.z) ? b : a,
+    );
+    const c = ref.car[Math.max(0, index(ref.car, row[0]))];
     return {
-      info,
-      skill: 1 - pr * 0.0008,
-      phase: (idx * 2.399963) % TWO_PI,
-      gridOffset: -gr * 0.0016,
-      stints: buildStints(idx),
+      x: smooth.x,
+      y: 0,
+      z: smooth.z,
+      width: 15,
+      s: i / count,
+      speedRef: c[2],
+      throttleRef: c[5],
+      brakeRef: c[6],
+      drs: c[7] >= 10,
+      sector: (1 + Math.floor((i / count) * 3)) as 1 | 2 | 3,
     };
   });
-}
-
-/** Smooth, deterministic race distance in laps for a driver at replay time `t`. */
-function raceDistance(sim: DriverSim, t: number): number {
-  const rate = TOTAL_LAPS / TOTAL_DURATION;
-  const mod = (time: number): number =>
-    0.006 * 19 * Math.sin(time / 19 + sim.phase) +
-    0.004 * 7.3 * Math.sin(time / 7.3 + sim.phase * 2);
-  const modulation = mod(t) - mod(0);
-  return sim.gridOffset + rate * sim.skill * (t + modulation);
-}
-
-function flagStateAt(t: number): FlagState {
-  if (t >= TOTAL_DURATION - 18) {
-    return { flag: 'CHECKERED', message: 'Chequered flag — race complete' };
-  }
-  if (t >= 300 && t < 312) {
-    return { flag: 'VSC', message: 'Virtual Safety Car — debris at Stowe' };
-  }
-  if (t >= 150 && t < 192) {
-    return { flag: 'SAFETY_CAR', message: 'Safety Car — incident at Copse' };
-  }
-  if (t >= 140 && t < 150) {
-    return { flag: 'DOUBLE_YELLOW', message: 'Double yellow — Copse sector 2' };
-  }
-  if (t >= 136 && t < 140) {
-    return { flag: 'YELLOW', message: 'Yellow flag — Copse sector 2' };
-  }
-  return { flag: 'GREEN', message: 'Track clear — green flag' };
-}
-
-function lapAtTime(t: number): number {
-  return clamp(1 + Math.floor((t / TOTAL_DURATION) * TOTAL_LAPS), 1, TOTAL_LAPS);
-}
-
-// ---------------------------------------------------------------------------
-// Public engine shape
-// ---------------------------------------------------------------------------
-
-export interface RaceEngine {
-  getDrivers(): DriverInfo[];
-  getSessions(): RaceSessionMeta[];
-  getActiveSession(): RaceSessionMeta;
-  getKeyMoments(): KeyMoment[];
-  getRadioClips(driverNumber?: number): TeamRadioClip[];
-  getSnapshot(timeSec: number): RaceSnapshot;
-  getDriverComparison(driverA: number, driverB: number, lap?: number): DriverComparisonData;
-  fetchOpenF1Sessions(): Promise<RaceSessionMeta[]>;
-  hydrateRealOpenF1Radio(sessionKey?: number): Promise<number>;
-  loadOpenF1Session(sessionKey: number | 'preloaded'): Promise<RaceSessionMeta>;
-}
-
-// ---------------------------------------------------------------------------
-// OpenF1 raw payload shapes (everything optional: the API is best-effort)
-// ---------------------------------------------------------------------------
-
-interface OpenF1SessionRaw {
-  session_key?: number;
-  meeting_key?: number;
-  session_name?: string;
-  session_type?: string;
-  date_start?: string;
-  date_end?: string;
-  location?: string;
-  country_name?: string;
-  circuit_short_name?: string;
-  year?: number;
-}
-
-interface OpenF1RadioRaw {
-  driver_number?: number;
-  recording_url?: string;
-  date?: string;
-}
-
-interface OpenF1DriverRaw {
-  driver_number?: number;
-  full_name?: string;
-  name_acronym?: string;
-  team_name?: string;
-  team_colour?: string;
-}
-
-interface OpenF1StintRaw {
-  driver_number?: number;
-  stint_number?: number;
-  lap_start?: number;
-  lap_end?: number;
-  compound?: string;
-}
-
-interface OpenF1ControlRaw {
-  message?: string;
-  category?: string;
-  flag?: string;
-  date?: string;
-}
-
-async function fetchJson(url: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<unknown> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function mapOpenF1Session(raw: OpenF1SessionRaw): RaceSessionMeta {
-  const start = raw.date_start ? new Date(raw.date_start) : null;
-  const end = raw.date_end ? new Date(raw.date_end) : null;
-  const validStart = start && !Number.isNaN(start.getTime()) ? start : null;
-  const validEnd = end && !Number.isNaN(end.getTime()) ? end : null;
-  const duration =
-    validStart && validEnd
-      ? Math.max(600, (validEnd.getTime() - validStart.getTime()) / 1000)
-      : 5400;
-  const location = raw.location ?? 'OpenF1';
-  const circuitId = location.toLowerCase().includes('silverstone')
-    ? 'silverstone'
-    : (raw.circuit_short_name ?? location).toLowerCase().replace(/\s+/g, '-');
-
-  return {
-    sessionKey: raw.session_key ?? 0,
-    label: `${raw.year ?? ''} ${location} ${raw.session_name ?? 'Race'}`.trim(),
-    meetingName: raw.country_name
-      ? `Formula 1 ${raw.country_name} Grand Prix`
-      : `${location} Grand Prix`,
-    circuitId,
-    year: raw.year ?? new Date().getFullYear(),
-    dateLabel: validStart
-      ? validStart.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
-      : 'Date TBC',
-    source: 'openf1',
-    totalDurationSec: duration,
-    totalLaps: 52,
+  const xs = points.map((p) => p.x),
+    zs = points.map((p) => p.z);
+  const circuit: CircuitDefinition = {
+    id: String(meta.session_key),
+    name: meta.circuit_short_name,
+    country: meta.country_name,
+    lengthMeters,
+    totalLaps: lapTimes().at(-1)?.lap || 1,
+    points,
+    pitLanePoints: [],
+    corners: [],
+    drsZones: [],
+    brakingZones: [],
+    startFinishS: 0,
+    bounds: {
+      minX: Math.min(...xs),
+      maxX: Math.max(...xs),
+      minZ: Math.min(...zs),
+      maxZ: Math.max(...zs),
+      radius: lengthMeters / 4,
+    },
   };
-}
-
-function normalizeRecordingUrl(url: string | undefined): string | null {
-  if (!url) return null;
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  if (url.startsWith('//')) return `https:${url}`;
-  if (url.startsWith('/')) return `https://livetiming.formula1.com${url}`;
-  return null;
-}
-
-function normalizeCompound(compound: string | undefined): TyreCompound {
-  const c = (compound ?? '').toUpperCase();
-  if (c.includes('SOFT')) return 'SOFT';
-  if (c.includes('HARD')) return 'HARD';
-  if (c.includes('INTER')) return 'INTERMEDIATE';
-  if (c.includes('WET')) return 'WET';
-  return 'MEDIUM';
-}
-
-// ---------------------------------------------------------------------------
-// Engine factory
-// ---------------------------------------------------------------------------
-
-export function createRaceEngine(circuit: CircuitDefinition): RaceEngine {
-  const sims = buildDriverSims();
-  const simByNumber = new Map<number, DriverSim>(sims.map((sim) => [sim.info.driverNumber, sim]));
-  const drivers: DriverInfo[] = DRIVERS_2024;
-  const radioClips: TeamRadioClip[] = PRELOADED_RADIO_CLIPS.map((clip) => ({ ...clip }));
-
-  let sessions: RaceSessionMeta[] = [PRELOADED_SESSION];
-  let activeSession: RaceSessionMeta = PRELOADED_SESSION;
-  let realStints: OpenF1StintRaw[] = [];
-  let realRaceControl: OpenF1ControlRaw[] = [];
-
-  // -------------------------------------------------------------------------
-  // Geometry helpers
-  // -------------------------------------------------------------------------
-
-  function racingLineAt(sim: DriverSim, s: number, width: number, battling: boolean, t: number): number {
-    const base =
-      Math.sin(TWO_PI * s * 2 + sim.phase) * width * 0.16 +
-      Math.sin(TWO_PI * s * 5 + sim.phase * 1.7) * width * 0.05;
-
-    let apex = 0;
-    for (const corner of circuit.corners) {
-      const d = wrapS(s - corner.s);
-      const span = 0.028;
-      if (Math.abs(d) < span) {
-        const k = Math.cos((d / span) * (Math.PI / 2));
-        const side = corner.number % 2 === 0 ? 1 : -1;
-        apex += side * k * width * 0.2;
-      }
+  for (let i = 0; i < count; i++) {
+    const p = points[i],
+      prev = points[(i + count - 1) % count];
+    if (p.drs && !prev.drs) {
+      let j = i;
+      while (points[j]?.drs) j++;
+      circuit.drsZones.push({ id: String(i), name: 'DRS', startS: p.s, detectionS: p.s, endS: j / count });
     }
-
-    const battle = battling ? Math.sin(t * 1.7 + sim.phase) * width * 0.14 : 0;
-    return clamp(base + apex + battle, -width * 0.42, width * 0.42);
-  }
-
-  function inDrsZone(s: number): boolean {
-    return circuit.drsZones.some((zone) => s >= zone.startS && s <= zone.endS);
-  }
-
-  function pitLaneSample(t: number): { x: number; y: number; z: number; headingRad: number } {
-    const pts = circuit.pitLanePoints;
-    const f = clamp(t, 0, 1) * (pts.length - 1);
-    const i = Math.min(pts.length - 1, Math.floor(f));
-    const j = Math.min(pts.length - 1, i + 1);
-    const u = f - i;
-    const a = pts[i];
-    const b = pts[j];
-    return {
-      x: a.x + (b.x - a.x) * u,
-      y: a.y + (b.y - a.y) * u,
-      z: a.z + (b.z - a.z) * u,
-      headingRad: Math.atan2(b.x - a.x, b.z - a.z),
-    };
-  }
-
-  function gearForSpeed(speed: number): number {
-    if (speed > 280) return 8;
-    if (speed > 240) return 7;
-    if (speed > 200) return 6;
-    if (speed > 165) return 5;
-    if (speed > 130) return 4;
-    if (speed > 100) return 3;
-    if (speed > 70) return 2;
-    return 1;
-  }
-
-  function currentStint(sim: DriverSim, lap: number): { stint: StintPlan; index: number } {
-    let index = 0;
-    for (let i = 0; i < sim.stints.length; i++) {
-      if (sim.stints[i].startLap <= lap) index = i;
-    }
-    return { stint: sim.stints[index], index };
-  }
-
-  // -------------------------------------------------------------------------
-  // Snapshot
-  // -------------------------------------------------------------------------
-
-  function getSnapshot(timeSec: number): RaceSnapshot {
-    const t = clamp(timeSec, 0, TOTAL_DURATION);
-    const distances = sims.map((sim) => raceDistance(sim, t));
-    const order = sims.map((_, i) => i).sort((a, b) => distances[b] - distances[a]);
-    const leaderDistance = distances[order[0]];
-    const flag = flagStateAt(t);
-    const lapNow = lapAtTime(t);
-
-    interface TempState {
-      sim: DriverSim;
-      index: number;
-      position: number;
-      lap: number;
-      s: number;
-      trackProgress: number;
-      lateralOffset: number;
-      worldPos: [number, number, number];
-      headingRad: number;
-      pitchRad: number;
-      wheelSpinRad: number;
-      gapToLeaderSec: number;
-      intervalSec: number;
-      lastLapTimeSec: number | null;
-      bestLapTimeSec: number | null;
-      sectorTimes: [number | null, number | null, number | null];
-      compound: TyreCompound;
-      tyreAgeLaps: number;
-      tyreAgeSec: number;
-      stintNumber: number;
-      inPit: boolean;
-      pitStops: number;
-      telemetry: DriverTelemetry;
-    }
-
-    const temps: TempState[] = order.map((simIndex, pos) => {
-      const sim = sims[simIndex];
-      const distance = distances[simIndex];
-      const ahead = pos > 0 ? distances[order[pos - 1]] : distance;
-      const intervalSec = pos > 0 ? Math.max(0, (ahead - distance) * BASE_LAP_SEC) : 0;
-      const gapToLeaderSec = Math.max(0, (leaderDistance - distance) * BASE_LAP_SEC);
-      const battling = intervalSec > 0 && intervalSec < 0.9;
-
-      const lap = clamp(Math.floor(distance) + 1, 1, TOTAL_LAPS);
-      const trackProgress = fract(distance + circuit.startFinishS);
-
-      const { stint, index: stintIndex } = currentStint(sim, lap);
-      const tyreAgeLaps = Math.max(0, lap - stint.startLap);
-      const lapTime =
-        BASE_LAP_SEC / sim.skill +
-        tyreAgeLaps * 0.055 +
-        0.18 * Math.sin(t / 13 + sim.phase);
-      const lastLapTimeSec = lap > 1 ? lapTime : null;
-      const bestLapTimeSec = lap > 2 ? BASE_LAP_SEC / sim.skill - 0.22 : null;
-
-      const s1 = lapTime * 0.318 + 0.09 * Math.sin(sim.phase + lap);
-      const s2 = lapTime * 0.352 + 0.08 * Math.cos(sim.phase * 1.3 + lap);
-      const s3 = Math.max(1, lapTime - s1 - s2);
-
-      const pitEntry =
-        trackProgress > 0.965 &&
-        sim.stints.some((st) => st.startLap > 1 && st.startLap === lap + 1);
-      const pitExit =
-        trackProgress < 0.045 &&
-        sim.stints.some((st) => st.startLap > 1 && st.startLap === lap);
-      const inPit = pitEntry || pitExit;
-
-      let worldPos: [number, number, number];
-      let headingRad: number;
-      let pitchRad: number;
-      let lateralOffset: number;
-
-      if (inPit) {
-        const pitT =
-          trackProgress > 0.5
-            ? clamp((trackProgress - 0.965) / 0.08, 0, 1)
-            : clamp((trackProgress + 0.045) / 0.08, 0, 1);
-        const p = pitLaneSample(pitT);
-        worldPos = [p.x, p.y, p.z];
-        headingRad = p.headingRad;
-        pitchRad = 0;
-        lateralOffset = 0;
-      } else {
-        const sample = sampleCircuitAtS(circuit, trackProgress, 0);
-        const width = sample.point.width || 14;
-        lateralOffset = racingLineAt(sim, trackProgress, width, battling, t);
-        const placed = sampleCircuitAtS(circuit, trackProgress, lateralOffset);
-        worldPos = [placed.x, placed.y, placed.z];
-        headingRad = placed.headingRad;
-        pitchRad = placed.pitchRad;
-      }
-
-      const pt = sampleCircuitAtS(circuit, trackProgress, 0).point;
-      const paceJitter =
-        1 + 0.012 * Math.sin(t / 4.7 + sim.phase) + 0.006 * Math.sin(t / 1.9 + sim.phase * 3);
-      let speedKph = clamp(
-        pt.speedRef * (1 + (sim.skill - 1) * 4) * paceJitter * (battling ? 0.985 : 1),
-        55,
-        345
-      );
-      if (inPit) speedKph = Math.min(speedKph, 80);
-
-      const brake = inPit
-        ? 12
-        : clamp(pt.brakeRef * (0.9 + 0.1 * Math.sin(t / 3 + sim.phase)), 0, 100);
-      const throttle = inPit
-        ? 28
-        : brake > 8
-          ? 0
-          : clamp(pt.throttleRef * (0.97 + 0.03 * Math.cos(t / 5 + sim.phase)), 0, 100);
-      const gear = inPit ? Math.min(3, gearForSpeed(speedKph)) : gearForSpeed(speedKph);
-      const rpm = clamp(4200 + (speedKph / 345) * 7600 + (gear - 4) * 180, 3000, 13500);
-      const drsOpen =
-        flag.flag === 'GREEN' && !inPit && lap > 2 && inDrsZone(trackProgress) && intervalSec < 1.0;
-      const ersDeploy =
-        throttle > 20
-          ? clamp(40 + 60 * Math.abs(Math.sin(t / 2.6 + sim.phase)), 0, 100)
-          : clamp(10 + 10 * Math.abs(Math.sin(t / 1.4 + sim.phase)), 0, 100);
-
-      const wheelSpinRad = (distance * circuit.lengthMeters) / 0.34 + t * 1.5;
-
-      return {
-        sim,
-        index: simIndex,
-        position: pos + 1,
-        lap,
-        s: trackProgress,
-        trackProgress,
-        lateralOffset,
-        worldPos,
-        headingRad,
-        pitchRad,
-        wheelSpinRad,
-        gapToLeaderSec,
-        intervalSec,
-        lastLapTimeSec,
-        bestLapTimeSec,
-        sectorTimes: [s1, s2, s3],
-        compound: stint.compound,
-        tyreAgeLaps,
-        tyreAgeSec: tyreAgeLaps * lapTime,
-        stintNumber: stintIndex + 1,
-        inPit,
-        pitStops: stintIndex,
-        telemetry: {
-          speedKph: Math.round(speedKph),
-          rpm: Math.round(rpm),
-          gear,
-          throttle: Math.round(throttle),
-          brake: Math.round(brake),
-          drsOpen,
-          ersDeploy: Math.round(ersDeploy),
-        },
-      };
-    });
-
-    const sectorBest: [number, number, number] = [Infinity, Infinity, Infinity];
-    for (const temp of temps) {
-      for (let i = 0; i < 3; i++) {
-        const value = temp.sectorTimes[i];
-        if (value !== null && value < sectorBest[i]) sectorBest[i] = value;
-      }
-    }
-
-    const statusFor = (value: number | null, sector: number): SectorStatus => {
-      if (value === null || !Number.isFinite(sectorBest[sector])) return 'NONE';
-      if (value <= sectorBest[sector] + 0.0001) return 'PURPLE';
-      if (value <= sectorBest[sector] + 0.35) return 'GREEN';
-      return 'YELLOW';
-    };
-
-    const activeRadioClips = radioClips
-      .filter(
-        (clip) =>
-          clip.timestampSec <= t &&
-          t - clip.timestampSec < Math.max(3, Math.min(clip.durationSec, 8))
-      )
-      .slice(-3);
-
-    const driverStates: DriverRaceState[] = temps.map((temp) => {
-      const hasUnreadRadio = activeRadioClips.some(
-        (clip) => clip.driverNumber === temp.sim.info.driverNumber
-      );
-      return {
-        driverNumber: temp.sim.info.driverNumber,
-        position: temp.position,
-        lap: temp.lap,
-        trackProgress: temp.trackProgress,
-        lateralOffset: temp.lateralOffset,
-        worldPos: temp.worldPos,
-        headingRad: temp.headingRad,
-        pitchRad: temp.pitchRad,
-        wheelSpinRad: temp.wheelSpinRad,
-        gapToLeaderSec: temp.gapToLeaderSec,
-        intervalSec: temp.intervalSec,
-        lastLapTimeSec: temp.lastLapTimeSec,
-        bestLapTimeSec: temp.bestLapTimeSec,
-        sectorTimes: temp.sectorTimes,
-        sectorStatus: [
-          statusFor(temp.sectorTimes[0], 0),
-          statusFor(temp.sectorTimes[1], 1),
-          statusFor(temp.sectorTimes[2], 2),
-        ],
-        compound: temp.compound,
-        tyreAgeLaps: temp.tyreAgeLaps,
-        tyreAgeSec: temp.tyreAgeSec,
-        stintNumber: temp.stintNumber,
-        inPit: temp.inPit,
-        pitStops: temp.pitStops,
-        telemetry: temp.telemetry,
-        hasUnreadRadio,
-      };
-    });
-
-    return {
-      sessionTimeSec: t,
-      totalDurationSec: TOTAL_DURATION,
-      currentLap: lapNow,
-      totalLaps: TOTAL_LAPS,
-      flag: flag.flag,
-      flagMessage: flag.message,
-      drivers: driverStates,
-      activeRadioClips,
-    };
-  }
-
-  // -------------------------------------------------------------------------
-  // Driver comparison
-  // -------------------------------------------------------------------------
-
-  function comparisonSpeed(s: number, sim: DriverSim, lap: number, side: number): number {
-    const pt = sampleCircuitAtS(circuit, s).point;
-    const wear = 1 - Math.min(0.02, ((lap % 22) / 22) * 0.02);
-    const jitter = 0.006 * Math.sin(s * TWO_PI * 7 + sim.phase + side * 1.3);
-    return clamp(pt.speedRef * (1 + (sim.skill - 1) * 2) * (1 + jitter) * wear, 55, 355);
-  }
-
-  function comparisonBrake(s: number, sim: DriverSim, lap: number): number {
-    const pt = sampleCircuitAtS(circuit, s).point;
-    if (pt.brakeRef <= 0) return 0;
-    const wear = Math.min(1.12, 1 + ((lap % 22) / 22) * 0.12);
-    return clamp(pt.brakeRef * wear * (0.94 + 0.06 * Math.sin(sim.phase + s * 40)), 0, 100);
-  }
-
-  function brakingPoint(sim: DriverSim, cornerS: number, brakingStartS: number, lap: number): number {
-    for (let s = Math.max(0, brakingStartS - 0.025); s <= cornerS; s += 0.001) {
-      if (comparisonBrake(s, sim, lap) > 50) return s;
-    }
-    return cornerS;
-  }
-
-  function getDriverComparison(driverA: number, driverB: number, lap = 20): DriverComparisonData {
-    const simA = simByNumber.get(driverA) ?? sims[0];
-    const simB = simByNumber.get(driverB) ?? sims[1];
-    const N = 180;
-    const ds = circuit.lengthMeters / N;
-    const samples: DriverComparisonSample[] = [];
-    const localDelta: number[] = [];
-    let delta = 0;
-
-    for (let i = 0; i < N; i++) {
-      const s = i / N;
-      const pt = sampleCircuitAtS(circuit, s);
-      const width = pt.point.width || 14;
-      const speedA = comparisonSpeed(s, simA, lap, 0);
-      const speedB = comparisonSpeed(s, simB, lap, 1);
-      const brakeA = comparisonBrake(s, simA, lap);
-      const brakeB = comparisonBrake(s, simB, lap);
-      const throttleA = brakeA > 8 ? 0 : clamp(100 - (s * 37) % 25, 0, 100);
-      const throttleB = brakeB > 8 ? 0 : clamp(100 - (s * 41) % 25, 0, 100);
-
-      const tA = ds / (speedA / 3.6);
-      const tB = ds / (speedB / 3.6);
-      const dt = tB - tA;
-      delta += dt;
-      localDelta.push(dt);
-
-      samples.push({
-        s,
-        lateralOffsetA: racingLineAt(simA, s, width, false, lap * 90 + i * 0.1),
-        lateralOffsetB: racingLineAt(simB, s, width, false, lap * 90 + i * 0.1 + 0.6),
-        speedA,
-        speedB,
-        brakeA,
-        brakeB,
-        throttleA,
-        throttleB,
-        deltaSec: delta,
+    if (p.brakeRef && !prev.brakeRef) {
+      let j = i;
+      while (points[j]?.brakeRef) j++;
+      const apex = points[j % count],
+        number = circuit.corners.length + 1;
+      circuit.brakingZones.push({
+        id: String(i),
+        cornerNumber: number,
+        startS: p.s,
+        endS: j / count,
+        peakG: 0,
+        entrySpeedKph: p.speedRef,
+        apexSpeedKph: apex.speedRef,
+      });
+      circuit.corners.push({
+        ...apex,
+        number,
+        name: 'Braking zone',
+        brakingStartS: p.s,
+        apexS: apex.s,
+        exitS: apex.s + 0.004,
+        minSpeedKph: apex.speedRef,
+        gear: 0,
+        camPos: [p.x, 5, p.z],
+        camLookAt: [apex.x, 0, apex.z],
       });
     }
-
-    const cornerDeltas = circuit.corners.map((corner) => {
-      let cornerDelta = 0;
-      for (let i = 0; i < N; i++) {
-        const s = i / N;
-        const inWindow =
-          corner.brakingStartS <= corner.exitS
-            ? s >= corner.brakingStartS && s <= corner.exitS
-            : s >= corner.brakingStartS || s <= corner.exitS;
-        if (inWindow) cornerDelta += localDelta[i];
+  }
+  const nearest = (v: Vector3) => {
+    let best = Infinity,
+      k = 0;
+    for (let j = 0; j < count; j++) {
+      const d = (points[j].x - v.x) ** 2 + (points[j].z - v.z) ** 2;
+      if (d < best) {
+        best = d;
+        k = j;
       }
-      const bpA = brakingPoint(simA, corner.s, corner.brakingStartS, lap);
-      const bpB = brakingPoint(simB, corner.s, corner.brakingStartS, lap);
-      return {
-        cornerNumber: corner.number,
-        cornerName: corner.name,
-        deltaSec: cornerDelta,
-        brakingDiffMeters: (bpA - bpB) * circuit.lengthMeters,
-        apexSpeedDiffKph:
-          comparisonSpeed(corner.s, simA, lap, 0) - comparisonSpeed(corner.s, simB, lap, 1),
-      };
+    }
+    return k;
+  };
+  function history(n: number, key: string) {
+    return data[key]
+      .filter((r) => r.driver_number === n)
+      .map((r) => ({ ...r, t: key === 'laps' ? start(r) : date(r) }) as Row)
+      .sort((a, b) => a.t - b.t);
+  }
+  function histories() {
+    return new Map(
+      drivers.map(({ driverNumber: n }) => [
+        n,
+        { pos: history(n, 'position'), lap: history(n, 'laps'), gap: history(n, 'intervals') },
+      ]),
+    );
+  }
+  let log = histories();
+  async function poll(refresh: boolean) {
+    const now = elapsed();
+    await Promise.all([samples(now - 28, now + 1), refresh ? timing(true) : null]);
+    if (refresh) {
+      log = histories();
+      circuit.totalLaps = lapTimes().at(-1)?.lap || 1;
+    }
+  }
+  const radio = (): TeamRadioClip[] =>
+    data.team_radio
+      .map((r) => ({
+        id: r.recording_url,
+        driverNumber: r.driver_number,
+        timestampSec: date(r) - origin,
+        lap: r.lap_number || 1,
+        recordingUrl: r.recording_url,
+        transcript: 'Team radio',
+        durationSec: 8,
+        source: 'openf1' as const,
+      }))
+      .filter((r) => r.timestampSec >= 0);
+  const control = (): KeyMoment[] =>
+    data.race_control
+      .filter((r) => date(r) >= origin)
+      .map((r) => ({
+        timeSec: date(r) - origin,
+        id: r.date + r.message,
+        title: r.category,
+        description: r.message,
+        lap: r.lap_number || 1,
+        type: 'FLAG' as const,
+        focusDriverNumber: r.driver_number ?? undefined,
+      }));
+  // OpenF1's pit timestamp is the exit. Earlier seasons only report lane time.
+  const pitRows = () =>
+    (data.pit || [])
+      .filter((r) => r.lane_duration || r.pit_duration)
+      .map((r) => {
+        const lane = Number(r.lane_duration || r.pit_duration);
+        return {
+          n: r.driver_number,
+          lap: r.lap_number,
+          exit: date(r),
+          entry: date(r) - lane,
+          lane,
+          stop: r.stop_duration,
+        };
+      });
+  const moments = (): KeyMoment[] =>
+    [
+      ...control(),
+      ...pitRows()
+        .filter((p) => p.entry >= origin)
+        .map((p) => ({
+          timeSec: p.entry - origin,
+          id: 'pit' + p.n + p.exit,
+          title: 'Pit stop · #' + p.n,
+          description: p.lane.toFixed(1) + ' s in lane',
+          type: 'PIT' as const,
+          lap: p.lap,
+          focusDriverNumber: p.n,
+        })),
+    ].sort((a, b) => a.timeSec - b.timeSec);
+  const resolvePack = packMotion(circuit);
+  function distance(v: Vector3, k: number) {
+    const p = points[k],
+      dir = at(k + 1)
+        .clone()
+        .sub(at(k - 1))
+        .normalize();
+    return p.s * lengthMeters + (v.x - p.x) * dir.x + (v.z - p.z) * dir.z;
+  }
+  function snapshot(sec: number): RaceSnapshot {
+    const stops = pitRows();
+    const t = origin + sec,
+      states: DriverRaceState[] = [];
+    for (const [n, { loc, car }] of tracks) {
+      const idx = index(loc, t);
+      if (idx < 0 || t - loc[idx][0] > 1.5 || (!loc[idx][2] && !loc[idx][3])) continue;
+      const v = line(loc, t),
+        dir = line(loc, t + 0.24).sub(line(loc, t - 0.24));
+      const k = nearest(v),
+        p = points[k],
+        tan = at(k + 2)
+          .clone()
+          .sub(at(k - 2))
+          .normalize();
+      if (dir.length() < 1) dir.copy(tan);
+      const lateral = (v.z - p.z) * tan.x - (v.x - p.x) * tan.z;
+      const c = car[index(car, t)] || [],
+        h = log.get(n)!;
+      const pos = h.pos.findLast((r) => r.t <= t),
+        gap = h.gap.findLast((r) => r.t <= t);
+      const past = h.lap.filter((r) => r.t <= t),
+        lap = past.at(-1)?.lap_number || 1;
+      const visit = stops.find((s) => s.n === n && t >= s.entry - 3 && t <= s.exit + 3);
+      let pit: DriverRaceState['pit'];
+      let tyreLap = lap;
+      let speed = c[2] ?? 0,
+        rpm = c[3] ?? 0;
+      if (visit) {
+        const { entry, exit, lane } = visit;
+        const still = car
+          .slice(Math.max(0, index(car, entry)), index(car, exit) + 1)
+          .filter((row) => row[0] >= entry && row[2] === 0);
+        const service = visit.stop || (still.length > 1 ? still.at(-1)![0] - still[0][0] + 0.2 : 2.6);
+        const startBox = still[0]?.[0] ?? entry + (lane - service) * 0.5;
+        const progress = Math.max(0, Math.min(1, (t - startBox) / service));
+        const team = Math.max(
+          0,
+          Array.from(new Set(drivers.map((d) => d.teamName))).indexOf(
+            drivers.find((d) => d.driverNumber === n)!.teamName,
+          ),
+        );
+        const extent = Math.min(154, lengthMeters * 0.029);
+        const box = (team - 4.5) * Math.min(17, extent / 7);
+        const ramp = (t: number, duration: number) => {
+          const x = Math.max(0, Math.min(duration, t)),
+            a = Math.min(duration * 0.4, 1.55);
+          return (x < a ? (x * x) / (2 * a) : x - 0.5 * a) / (duration - 0.5 * a);
+        };
+        const approach = 1 - ramp(startBox - t, Math.max(0.1, startBox - entry));
+        const leave = ramp(t - startBox - service, Math.max(0.1, exit - startBox - service));
+        const moving = Math.max(0, startBox - t, t - startBox - service);
+        if (t >= entry && t <= exit) {
+          speed = Math.round(Math.min(80, (moving * 80) / 1.55));
+          rpm = Math.round(3900 + Math.min(1, moving / 1.55) * (Math.min(10500, rpm) - 3900));
+        }
+        const mergeTime = Math.max(0, entry - t, t - exit);
+        const distance =
+          -extent +
+          (extent + box) * approach +
+          (extent - box) * leave +
+          (t < entry ? -1 : 1) * mergeTime * 21;
+        const offset = 16 - 4 * mergeTime + 5 * Math.max(0, 1 - Math.abs(distance - box) / 32);
+        const lanePoint = sampleCircuitAtS(circuit, distance / lengthMeters, offset);
+        const blend = Math.min(1, (3 - mergeTime) / 1.4);
+        v.lerp(new Vector3(lanePoint.x, 0, lanePoint.z), blend);
+        dir.normalize().lerp(new Vector3(...lanePoint.tangent), blend);
+        tyreLap = visit.lap + (progress >= 0.75 ? 1 : 0);
+        const stall = sampleCircuitAtS(circuit, box / lengthMeters, 21);
+        if (t >= entry && t <= exit)
+          pit = {
+            oldTyre:
+              data.stints.findLast((r) => r.driver_number === n && r.lap_start <= visit.lap)?.compound ||
+              'UNKNOWN',
+            newTyre:
+              data.stints.findLast((r) => r.driver_number === n && r.lap_start <= visit.lap + 1)?.compound ||
+              'UNKNOWN',
+            elapsed: t - entry,
+            lane,
+            service,
+            progress,
+            estimated: !visit.stop,
+            box: [stall.x, 0, stall.z],
+            yaw: stall.headingRad,
+          };
+      }
+      const st = data.stints.findLast((r) => r.driver_number === n && r.lap_start <= tyreLap);
+      const last = past.at(-2);
+      states.push({
+        driverNumber: n,
+        position: pos?.position ?? 99,
+        lap,
+        trackProgress: distance(v, k) / lengthMeters,
+        pitRoute: !!visit,
+        lateralOffset: pit ? 0 : lateral,
+        worldPos: [v.x, 0, v.z],
+        headingRad: Math.atan2(dir.x, dir.z),
+        pitchRad: 0,
+        wheelSpinRad: 0,
+        gapToLeaderSec: Number(gap?.gap_to_leader),
+        intervalSec: Number(gap?.interval),
+        lastLapTimeSec: last?.lap_duration ?? null,
+        bestLapTimeSec:
+          past
+            .slice(0, -1)
+            .map((r) => r.lap_duration)
+            .filter(Boolean)
+            .sort((a, b) => a - b)[0] ?? null,
+        sectorTimes: [last?.duration_sector_1, last?.duration_sector_2, last?.duration_sector_3],
+        sectorStatus: ['NONE', 'NONE', 'NONE'],
+        compound: st?.compound || 'UNKNOWN',
+        tyreAgeLaps: tyreLap - (st?.lap_start || 1) + (st?.tyre_age_at_start || 0),
+        tyreAgeSec: Math.max(0, t - (past.find((l) => l.lap_number === st?.lap_start)?.t ?? t)),
+        stintNumber: st?.stint_number || 1,
+        pitStops: (st?.stint_number || 1) - 1,
+        inPit: !!pit,
+        pit,
+        telemetry: {
+          speedKph: speed,
+          rpm,
+          gear: pit ? 1 : (c[4] ?? 0),
+          throttle: pit && speed === 0 ? 0 : (c[5] ?? 0),
+          brake: c[6] ?? 0,
+          drsOpen: c[7] >= 10,
+          ersDeploy: 0,
+        },
+      });
+    }
+    states.sort((a, b) => a.position - b.position);
+    resolvePack(states, t, (n) => {
+      const loc = tracks.get(n)!.loc;
+      const ahead = line(loc, Math.min(loc.at(-1)![0], t + 1.25));
+      return distance(ahead, nearest(ahead));
     });
-
+    let neutral: TrackFlag | undefined;
+    let flag: TrackFlag = 'GREEN',
+      flagMessage = '';
+    for (const r of data.race_control) {
+      if (date(r) > t) continue;
+      if (r.flag && ['GREEN', 'YELLOW', 'DOUBLE_YELLOW', 'RED', 'CHEQUERED'].includes(r.flag))
+        flag = r.flag === 'CHEQUERED' ? 'CHECKERED' : r.flag;
+      if (r.flag === 'GREEN' && r.scope === 'Track' && !/PIT EXIT/.test(r.message)) neutral = undefined;
+      if (/SAFETY CAR DEPLOYED/.test(r.message))
+        neutral = r.message.includes('VIRTUAL') ? 'VSC' : 'SAFETY_CAR';
+      if (/SAFETY CAR ENDING|TRACK CLEAR/.test(r.message)) {
+        flag = 'GREEN';
+        neutral = undefined;
+      }
+      if (date(r) > t - 8) flagMessage = r.message;
+    }
     return {
-      driverA,
-      driverB,
-      lap,
-      samples,
-      cornerDeltas,
+      sessionTimeSec: sec,
+      totalDurationSec: duration(),
+      currentLap: states[0]?.lap || 1,
+      totalLaps: circuit.totalLaps,
+      flag: neutral || flag,
+      flagMessage,
+      drivers: states,
+      activeRadioClips: [],
     };
   }
-
-  // -------------------------------------------------------------------------
-  // OpenF1 network integration
-  // -------------------------------------------------------------------------
-
-  async function fetchOpenF1Sessions(): Promise<RaceSessionMeta[]> {
-    try {
-      const data = await fetchJson(
-        `${OPENF1_BASE}/sessions?session_type=Race&year=2024`,
-        DEFAULT_TIMEOUT_MS
-      );
-      if (!Array.isArray(data)) return sessions.slice();
-      const mapped = (data as OpenF1SessionRaw[])
-        .filter((raw) => typeof raw.session_key === 'number')
-        .map(mapOpenF1Session);
-      if (mapped.length > 0) {
-        const byKey = new Map<number | 'preloaded', RaceSessionMeta>();
-        byKey.set(PRELOADED_SESSION.sessionKey, PRELOADED_SESSION);
-        for (const meta of [...mapped, ...sessions]) byKey.set(meta.sessionKey, meta);
-        sessions = Array.from(byKey.values());
-      }
-      return sessions.slice();
-    } catch {
-      return sessions.slice();
-    }
-  }
-
-  async function hydrateRealOpenF1Radio(
-    sessionKey: number = BRITISH_GP_SESSION_KEY
-  ): Promise<number> {
-    try {
-      const data = await fetchJson(
-        `${OPENF1_BASE}/team_radio?session_key=${sessionKey}`,
-        DEFAULT_TIMEOUT_MS
-      );
-      if (!Array.isArray(data)) return 0;
-      const list = data as OpenF1RadioRaw[];
-      let count = 0;
-      let seq = 0;
-
-      for (const raw of list) {
-        const url = normalizeRecordingUrl(raw.recording_url);
-        if (!url || typeof raw.driver_number !== 'number') continue;
-        const info = drivers.find((d) => d.driverNumber === raw.driver_number);
-        if (!info) continue;
-
-        const matching = radioClips.filter((c) => c.driverNumber === raw.driver_number);
-        let target = matching.find((c) => !c.recordingUrl);
-        if (!target) {
-          const fraction = list.length > 0 ? seq / list.length : 0;
-          target = {
-            id: `openf1-radio-${sessionKey}-${raw.driver_number}-${seq}`,
-            driverNumber: raw.driver_number,
-            timestampSec: fraction * TOTAL_DURATION,
-            lap: clamp(1 + Math.floor(fraction * TOTAL_LAPS), 1, TOTAL_LAPS),
-            recordingUrl: url,
-            transcript: 'Team radio',
-            durationSec: 4,
-            source: 'openf1',
+  function compare(a: number, b: number, lap: number): DriverComparisonData | null {
+    function trace(n: number) {
+      const l = log.get(n)?.lap.find((r) => r.lap_number === lap),
+        tr = tracks.get(n);
+      if (!l || !tr) return [];
+      return tr.loc
+        .filter((r) => r[0] >= l.t && r[0] < l.t + l.lap_duration)
+        .map((r) => {
+          const v = point(tr.loc, r[0]),
+            k = nearest(v),
+            p = points[k],
+            tan = at(k + 2)
+              .clone()
+              .sub(at(k - 2))
+              .normalize();
+          return {
+            s: p.s,
+            offset: (v.z - p.z) * tan.x - (v.x - p.x) * tan.z,
+            c: tr.car[index(tr.car, r[0])] || [],
+            time: r[0] - l.t,
           };
-          radioClips.push(target);
-        } else {
-          target.recordingUrl = url;
-        }
-        target.source = 'openf1';
-        count++;
-        seq++;
-      }
-      return count;
-    } catch {
-      return 0;
+        })
+        .sort((x, y) => x.s - y.s);
     }
+    const x = trace(a),
+      y = trace(b);
+    if (!x.length || !y.length) return null;
+    const samples = x.flatMap((p) => {
+      const q = y.reduce((best, v) => (Math.abs(v.s - p.s) < Math.abs(best.s - p.s) ? v : best));
+      return Math.abs(q.s - p.s) > 0.008
+        ? []
+        : [
+            {
+              s: p.s,
+              lateralOffsetA: p.offset,
+              lateralOffsetB: q.offset,
+              throttleA: p.c[5] || 0,
+              throttleB: q.c[5] || 0,
+              speedA: p.c[2] || 0,
+              speedB: q.c[2] || 0,
+              brakeA: p.c[6] || 0,
+              brakeB: q.c[6] || 0,
+              deltaSec: p.time - q.time,
+            },
+          ];
+    });
+    const cornerDeltas = circuit.corners.flatMap((c) => {
+      const near = samples.filter((s) => s.s >= c.brakingStartS - 0.01 && s.s <= c.s + 0.003);
+      const p = near.at(-1),
+        u = near.find((s) => s.brakeA),
+        v = near.find((s) => s.brakeB);
+      return p && u && v
+        ? [
+            {
+              cornerNumber: c.number,
+              cornerName: c.name,
+              deltaSec: p.deltaSec,
+              brakingDiffMeters: (v.s - u.s) * lengthMeters,
+              apexSpeedDiffKph: p.speedA - p.speedB,
+            },
+          ]
+        : [];
+    });
+    return samples.length ? { driverA: a, driverB: b, lap, samples, cornerDeltas } : null;
   }
-
-  async function loadOpenF1Session(sessionKey: number | 'preloaded'): Promise<RaceSessionMeta> {
-    if (sessionKey === 'preloaded') {
-      activeSession = PRELOADED_SESSION;
-      return activeSession;
-    }
-
-    try {
-      const [sessionRes, driversRes, stintsRes, controlRes] = await Promise.allSettled([
-        fetchJson(`${OPENF1_BASE}/sessions?session_key=${sessionKey}`),
-        fetchJson(`${OPENF1_BASE}/drivers?session_key=${sessionKey}`),
-        fetchJson(`${OPENF1_BASE}/stints?session_key=${sessionKey}`),
-        fetchJson(`${OPENF1_BASE}/race_control?session_key=${sessionKey}`),
-      ]);
-
-      let meta: RaceSessionMeta | null = null;
-      if (
-        sessionRes.status === 'fulfilled' &&
-        Array.isArray(sessionRes.value) &&
-        sessionRes.value.length > 0
-      ) {
-        meta = mapOpenF1Session(sessionRes.value[0] as OpenF1SessionRaw);
-      }
-
-      if (meta) {
-        activeSession = meta;
-        if (!sessions.some((s) => s.sessionKey === meta!.sessionKey)) sessions.unshift(meta);
-      } else {
-        activeSession = {
-          ...PRELOADED_SESSION,
-          sessionKey,
-          source: 'openf1',
-          label: `OpenF1 session ${sessionKey}`,
-        };
-      }
-
-      if (driversRes.status === 'fulfilled' && Array.isArray(driversRes.value)) {
-        for (const raw of driversRes.value as OpenF1DriverRaw[]) {
-          const existing = drivers.find((d) => d.driverNumber === raw.driver_number);
-          if (!existing) continue;
-          if (raw.full_name) existing.fullName = raw.full_name;
-          if (raw.name_acronym) existing.code = raw.name_acronym;
-          if (raw.team_name) existing.teamName = raw.team_name;
-          if (raw.team_colour) existing.teamColor = `#${raw.team_colour.replace(/^#/, '')}`;
-        }
-      }
-
-      if (stintsRes.status === 'fulfilled' && Array.isArray(stintsRes.value)) {
-        realStints = stintsRes.value as OpenF1StintRaw[];
-        for (const sim of sims) {
-          const list = realStints
-            .filter(
-              (st) =>
-                st.driver_number === sim.info.driverNumber && typeof st.lap_start === 'number'
-            )
-            .sort((a, b) => (a.lap_start ?? 0) - (b.lap_start ?? 0));
-          if (list.length > 0) {
-            sim.stints = list.map((st) => ({
-              startLap: Math.max(1, st.lap_start ?? 1),
-              compound: normalizeCompound(st.compound),
-            }));
-          }
-        }
-      }
-
-      if (controlRes.status === 'fulfilled' && Array.isArray(controlRes.value)) {
-        realRaceControl = controlRes.value as OpenF1ControlRaw[];
-      }
-
-      // Blend in real team radio MP3s for the selected session.
-      await hydrateRealOpenF1Radio(sessionKey);
-      return activeSession;
-    } catch {
-      activeSession = PRELOADED_SESSION;
-      return activeSession;
-    }
+  function cornerTime(n: number, driver: number, lap: number) {
+    const l = log.get(driver)?.lap.find((r) => r.lap_number === lap),
+      tr = tracks.get(driver);
+    const target = circuit.corners[n - 1];
+    if (!target || !l || !tr) return;
+    const rows = tr.loc.filter((r) => r[0] >= l.t && r[0] < l.t + l.lap_duration);
+    const dist = (r: Sample) => Math.hypot(r[2] / 10 - target.x, r[3] / 10 + target.z);
+    if (!rows.length) return;
+    const best = rows.reduce((a, b) => (dist(a) < dist(b) ? a : b));
+    if (dist(best) < 50) return best[0] - origin - 1;
   }
-
   return {
-    getDrivers: () => drivers,
-    getSessions: () => sessions.slice(),
-    getActiveSession: () => activeSession,
-    getKeyMoments: () => PRELOADED_KEY_MOMENTS.map((moment) => ({ ...moment })),
-    getRadioClips: (driverNumber?: number) =>
-      (driverNumber === undefined
-        ? radioClips
-        : radioClips.filter((clip) => clip.driverNumber === driverNumber)
-      ).map((clip) => ({ ...clip })),
-    getSnapshot,
-    getDriverComparison,
-    fetchOpenF1Sessions,
-    hydrateRealOpenF1Radio,
-    loadOpenF1Session,
+    meta,
+    offline,
+    miami,
+    live,
+    initial,
+    drivers,
+    circuit,
+    snapshot,
+    buffer,
+    poll,
+    radio,
+    moments,
+    lapTimes,
+    duration,
+    compare,
+    cornerTime,
   };
 }
+export type Race = Awaited<ReturnType<typeof loadRace>>;

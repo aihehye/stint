@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <title>Stint — 05 Purple Sector</title>
+  <rect width="108" height="108" rx="24" fill="#0A0910"/>
+  <!-- Diagonal ascending overtake telemetry bars (F1 Purple = overall fastest sector) -->
+  <polygon points="18,74 44,74 52,58 26,58" fill="#413C58"/>
+  <polygon points="36,52 72,52 80,36 44,36" fill="#C04DFF"/>
+  <polygon points="56,30 90,30 82,46 48,46" fill="#C04DFF" opacity="0.28"/>
+  <polygon points="54,74 88,74 94,58 60,58" fill="#F7F5FF"/>
+  <!-- Razor-thin live split line -->
+  <polygon points="58,18 62,18 46,90 42,90" fill="#FFFFFF" opacity="0.9"/>
+</svg>

@@ -16,7 +16,7 @@ export interface PlaybackBarProps {
   totalLaps: number;
 }
 
-const SPEEDS = [1, 2, 5, 10];
+const SPEEDS = [0.5, 1, 2, 4, 8, 16];
 
 const MOMENT_COLORS: Record<KeyMoment['type'], string> = {
   OVERTAKE: '#38bdf8',
@@ -105,11 +105,11 @@ export default function PlaybackBar({
                 padding: '3px 6px',
                 borderRadius: 3,
                 cursor: 'pointer',
-                fontSize: 8.5,
+                fontSize: 10,
                 fontWeight: 700,
                 border: `1px solid ${active ? 'rgba(225, 6, 0, 0.6)' : 'var(--border-subtle)'}`,
                 background: active ? 'rgba(225, 6, 0, 0.18)' : 'rgba(2, 6, 23, 0.55)',
-                color: active ? '#f87171' : '#64748b',
+                color: active ? '#f87171' : '#b0bac8',
               }}
             >
               {value}x
@@ -119,7 +119,7 @@ export default function PlaybackBar({
       </div>
 
       {/* Timeline */}
-      <div style={{ flex: 1, minWidth: 160 }}>
+      <div style={{ flex: 1, minWidth: 45 }}>
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
           <input
             type="range"
@@ -194,11 +194,11 @@ export default function PlaybackBar({
                   >
                     <div
                       className="font-display"
-                      style={{ fontSize: 8.5, fontWeight: 800, color, letterSpacing: '0.05em', marginBottom: 1 }}
+                      style={{ fontSize: 10, fontWeight: 800, color, letterSpacing: '0.05em', marginBottom: 1 }}
                     >
                       {moment.type.replace('_', ' ')} · L{moment.lap}
                     </div>
-                    <div style={{ fontSize: 8.5, color: '#e2e8f0', fontWeight: 600 }}>{moment.title}</div>
+                    <div style={{ fontSize: 10, color: '#e2e8f0', fontWeight: 600 }}>{moment.title}</div>
                     <div style={{ fontSize: 7.5, color: '#94a3b8', lineHeight: 1.35, marginTop: 1 }}>
                       {moment.description}
                     </div>

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Stint — 6 Fresh Logo Directions (v2)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: transparent;
+    color: var(--foreground, #f4f4f5);
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 560px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .card {
+    background: var(--card, rgba(255,255,255,0.035));
+    border: 1px solid var(--border, rgba(255,255,255,0.1));
+    border-radius: var(--radius, 12px);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .num {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 11px;
+    color: var(--muted-foreground, #8e8e98);
+    letter-spacing: 0.06em;
+  }
+  .name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--foreground, #f4f4f5);
+  }
+  .stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 8px;
+    border-radius: 10px;
+    background: var(--secondary, rgba(255,255,255,0.03));
+  }
+  .hero-icon {
+    width: 92px;
+    height: 92px;
+    display: block;
+    filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.32));
+  }
+  .desc {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--muted-foreground, #9a9aa6);
+    min-height: 35px;
+  }
+  .sidebar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border, rgba(255,255,255,0.08));
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 9px 4px 5px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .pill-dark {
+    background: #14151a;
+    color: #f4f4f5;
+    border: 1px solid rgba(255,255,255,0.09);
+  }
+  .pill-light {
+    background: #f5f5f3;
+    color: #151518;
+    border: 1px solid rgba(0,0,0,0.08);
+  }
+  .mini-icon {
+    width: 18px;
+    height: 18px;
+    display: block;
+  }
+</style>
+</head>
+<body>
+  <div class="grid">
+    <!-- 01 -->
+    <div class="card">
+      <div class="head"><span class="name">Aero Blade</span><span class="num">01</span></div>
+      <div class="stage">
+        <svg class="hero-icon" viewBox="0 0 108 108">
+          <rect width="108" height="108" rx="24" fill="#09090B"/>
+          <path d="M 86 22 L 42 22 C 27 22, 20 31, 20 43 C 20 53, 27 59, 41 61 L 66 64 L 54 50 L 39 48 C 35 47.5, 34 45.5, 34 43 C 34 39.5, 37 37, 43 37 L 78 37 Z" fill="#FFFFFF"/>
+          <path d="M 22 86 L 66 86 C 81 86, 88 77, 88 65 C 88 55, 81 49, 67 47 L 42 44 L 54 58 L 69 60 C 73 60.5, 74 62.5, 74 65 C 74 68.5, 71 71, 65 71 L 30 71 Z" fill="#FFFFFF"/>
+        </svg>
+      </div>
+      <div class="desc">Pure monochrome pitch-black &amp; stark white — twin swept aero blades carving an S.</div>
+      <div class="sidebar-row">
+        <span class="pill pill-dark"><svg class="mini-icon" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#09090B"/><path d="M 86 22 L 42 22 C 27 22, 20 31, 20 43 C 20 53, 27 59, 41 61 L 66 64 L 54 50 L 39 48 C 35 47.5, 34 45.5, 34 43 C 34 39.5, 37 37, 43 37 L 78 37 Z" fill="#FFF"/><path d="M 22 86 L 66 86 C 81 86, 88 77, 88 65 C 88 55, 81 49, 67 47 L 42 44 L 54 58 L 69 60 C 73 60.5, 74 62.5, 74 65 C 74 68.5, 71 71, 65 71 L 30 71 Z" fill="#FFF"/></svg>Stint</span>
+        <span class="pill pill-light"><svg class="mini-icon" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#09090B"/><path d="M 86 22 L 42 22 C 27 22, 20 31, 20 43 C 20 53, 27 59, 41 61 L 66 64 L 54 50 L 39 48 C 35 47.5, 34 45.5, 34 43 C 34 39.5, 37 37, 43 37 L 78 37 Z" fill="#FFF"/><path d="M 22 86 L 66 86 C 81 86, 88 77, 88 65 C 88 55, 81 49, 67 47 L 42 44 L 54 58 L 69 60 C 73 60.5, 74 62.5, 74 65 C 74 68.5, 71 71, 65 71 L 30 71 Z" fill="#FFF"/></svg>Stint</span>
+      </div>
+    </div>
+
+    <!-- 02 -->
+    <div class="card">
+      <div class="head"><span class="name">British Sector</span><span class="num">02</span></div>
+      <div class="stage">
+        <svg class="hero-icon" viewBox="0 0 108 108">
+          <rect width="108" height="108" rx="24" fill="#04241C"/>
+          <circle cx="54" cy="54" r="32" fill="none" stroke="#114A3B" stroke-width="11"/>
+          <path d="M 54 22 A 32 32 0 0 1 83.2 67" fill="none" stroke="#CCFF00" stroke-width="11" stroke-linecap="butt"/>
+          <path d="M 72.8 79.9 A 32 32 0 0 1 25.5 68.5" fill="none" stroke="#E8FFF5" stroke-width="11" stroke-linecap="butt"/>
+          <rect x="51.5" y="12" width="5" height="22" fill="#04241C"/>
+          <polygon points="54,54 71,35 76,40 54,58" fill="#CCFF00"/>
+          <circle cx="54" cy="54" r="5" fill="#E8FFF5"/>
+        </svg>
+      </div>
+      <div class="desc">British racing emerald &amp; volt lime — split circuit lap ring &amp; stopwatch apex needle.</div>
+      <div class="sidebar-row">
+        <span class="pill pill-dark"><svg class="mini-icon" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#04241C"/><circle cx="54" cy="54" r="32" fill="none" stroke="#114A3B" stroke-width="12"/><path d="M 54 22 A 32 32 0 0 1 83.2 67" fill="none" stroke="#CCFF00" stroke-width="12"/><path d="M 72.8 79.9 A 32 32 0 0 1 25.5 68.5" fill="none" stroke="#E8FFF5" stroke-width="12"/><polygon points="54,54 71,35 76,40 54,58" fill="#CCFF00"/><circle cx="54" cy="54" r="6" fill="#E8FFF5"/></svg>Stint</span>
+        <span class="pill pill-light"><svg class="mini-icon" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#04241C"/><circle cx="54" cy="54" r="32" fill="none" stroke="#114A3B" stroke-width="12"/><path d="M 54 22 A 32 32 0 0 1 83.2 67" fill="none" stroke="#CCFF00" stroke-width="12"/><path d="M 72.8 79.9 A 32 32 0 0 1 25.5 68.5" fill="none" stroke="#E8FFF5" stroke-width="12"/><polygon points="54,54 71,35 76,40 54,58" fill="#CCFF00"/><circle cx="54" cy="54" r="6" fill="#E8FFF5"/></svg>Stint</span>
+      </div>
+    </div>
+
+    <!-- 03 -->
+    <div class="card">
+      <div class="head"><span class="name">Titanium Slit</span><span class="num">03</span></div>
+      <div class="stage">
+        <svg class="hero-icon" viewBox="0 0 108 108">
+          <defs>
+            <linearGradient id="v2-ti" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ECEFF4"/><stop offset="55%" stop-color="#CFD6E0"/><stop offset="100%" stop-color="#A8B2C1"/></linearGradient>
+          </defs>
+          <rect width="108" height="108" rx="24" fill="url(#v2-ti)"/>
+          <path d="M 18 32 L 74 22 L 90 36 L 34 46 Z" fill="#0D0F14"/>
+          <path d="M 18 72 L 74 62 L 90 76 L 34 86 Z" fill="#0D0F14"/>
+          <path d="M 14 57 L 94 43 L 94 51 L 14 65 Z" fill="#00D9FF"/>
+        </svg>
+      </div>
+      <div class="desc">Silver-arrow machined aluminum, carbon DRS intake louvers &amp; a razor cyan timing beam.</div>
+      <div class="sidebar-row">
+        <span class="pill pill-dark"><svg class="mini-icon" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#D5DCE6"/><path d="M 18 32 L 74 22 L 90 36 L 34 46 Z" fill="#0D0F14"/><path d="M 18 72 L 74 62 L 90 76 L 34 86 Z" fill="#0D0F14"/><path d="M 14 57 L 94 43 L 94 51 L 14 65 Z" fill="#00D9FF"/></svg>Stint</span>
+        <span class="pill pill-light"><svg class="mini-icon" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#D5DCE6"/><path d="M 18 32 L 74 22 L 90 36 L 34 46 Z" fill="#0D0F14"/><path d="M 18 72 L 74 62 L 90 76 L 34 86 Z" fill="#0D0F14"/><path d="M 14 57 L 94 43 L 94 51 L 14 65 Z" fill="#00D9FF"/></svg>Stint</span>
+      </div>
+    </div>
+
+    <!-- 04 -->
+    <div class="card">
+      <div class="head"><span class="name">Aero Flow</span><span class="num">04</span></div>
+      <div class="stage">
+        <svg class="hero-icon" viewBox="0 0 108 108">
+          <rect width="108" height="108" rx="24" fill="#0C248A"/>
+          <path d="M 16 74 C 34 74, 42 36, 92 26 L 92 38 C 52 46, 46 84, 16 84 Z" fill="#FFFFFF"/>
+          <path d="M 28 84 C 48 84, 56 54, 92 46 L 92 56 C 63 63, 56 88, 28 88 Z" fill="#6DA6FF"/>
+          <path d="M 16 58 C 30 58, 36 28, 72 20 L 66 28 C 42 35, 36 64, 16 64 Z" fill="#6DA6FF" opacity="0.72"/>
+          <polygon points="62,76 92,66 92,78 62,84" fill="#FFFFFF"/>
+        </svg>
+      </div>
+      <div class="desc">Deep ultramarine &amp; chalk — wind-tunnel CFD slipstream ribbons over an aero nose.</div>
+      <div class="sidebar-row">
+        <span class="pill pill-dark"><svg class="mini-icon" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#0C248A"/><path d="M 16 74 C 34 74, 42 36, 92 26 L 92 38 C 52 46, 46 84, 16 84 Z" fill="#FFF"/><path d="M 28 84 C 48 84, 56 54, 92 46 L 92 56 C 63 63, 56 88, 28 88 Z" fill="#6DA6FF"/><polygon points="62,76 92,66 92,78 62,84" fill="#FFF"/></svg>Stint</span>
+        <span class="pill pill-light"><svg class="mini-icon" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#0C248A"/><path d="M 16 74 C 34 74, 42 36, 92 26 L 92 38 C 52 46, 46 84, 16 84 Z" fill="#FFF"/><path d="M 28 84 C 48 84, 56 54, 92 46 L 92 56 C 63 63, 56 88, 28 88 Z" fill="#6DA6FF"/><polygon points="62,76 92,66 92,78 62,84" fill="#FFF"/></svg>Stint</span>
+      </div>
+    </div>
+
+    <!-- 05 -->
+    <div class="card">
+      <div class="head"><span class="name">Purple Sector</span><span class="num">05</span></div>
+      <div class="stage">
+        <svg class="hero-icon" viewBox="0 0 108 108">
+          <rect width="108" height="108" rx="24" fill="#0A0910"/>
+          <polygon points="18,74 44,74 52,58 26,58" fill="#413C58"/>
+          <polygon points="36,52 72,52 80,36 44,36" fill="#C04DFF"/>
+          <polygon points="56,30 90,30 82,46 48,46" fill="#C04DFF" opacity="0.28"/>
+          <polygon points="54,74 88,74 94,58 60,58" fill="#F7F5FF"/>
+          <polygon points="58,18 62,18 46,90 42,90" fill="#FFFFFF" opacity="0.9"/>
+        </svg>
+      </div>
+      <div class="desc">F1 fastest-lap purple on obsidian — staggered overtake wedges &amp; a live split beam.</div>
+      <div class="sidebar-row">
+        <span class="pill pill-dark"><svg class="mini-icon" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#0A0910"/><polygon points="18,74 44,74 52,58 26,58" fill="#4A4464"/><polygon points="36,52 72,52 80,36 44,36" fill="#C04DFF"/><polygon points="54,74 88,74 94,58 60,58" fill="#F7F5FF"/><polygon points="58,18 62,18 46,90 42,90" fill="#FFF"/></svg>Stint</span>
+        <span class="pill pill-light"><svg class="mini-icon" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#0A0910"/><polygon points="18,74 44,74 52,58 26,58" fill="#4A4464"/><polygon points="36,52 72,52 80,36 44,36" fill="#C04DFF"/><polygon points="54,74 88,74 94,58 60,58" fill="#F7F5FF"/><polygon points="58,18 62,18 46,90 42,90" fill="#FFF"/></svg>Stint</span>
+      </div>
+    </div>
+
+    <!-- 06 -->
+    <div class="card">
+      <div class="head"><span class="name">Brutalist Silhouette</span><span class="num">06</span></div>
+      <div class="stage">
+        <svg class="hero-icon" viewBox="0 0 108 108">
+          <rect width="108" height="108" rx="24" fill="#18191D"/>
+          <g transform="translate(54,54) rotate(38) translate(-54,-54)">
+            <polygon points="27,19 81,19 77,29 31,29" fill="#FF6B00"/>
+            <polygon points="50,24 58,24 62,45 72,53 69,75 59,83 49,83 39,75 36,53 46,45" fill="#F8F8FA"/>
+            <polygon points="51,48 57,48 58,64 50,64" fill="#18191D"/>
+            <rect x="28" y="33" width="11" height="17" rx="2.5" fill="#FF6B00"/>
+            <rect x="69" y="33" width="11" height="17" rx="2.5" fill="#FF6B00"/>
+            <rect x="28" y="67" width="12" height="18" rx="2.5" fill="#FF6B00"/>
+            <rect x="68" y="67" width="12" height="18" rx="2.5" fill="#FF6B00"/>
+            <rect x="37" y="86" width="34" height="8" rx="1.5" fill="#FF6B00"/>
+          </g>
+        </svg>
+      </div>
+      <div class="desc">Gunmetal &amp; papaya orange — sharp geometric top-down F1 silhouette angled at attack.</div>
+      <div class="sidebar-row">
+        <span class="pill pill-dark"><svg class="mini-icon" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#18191D"/><g transform="translate(54,54) rotate(38) translate(-54,-54)"><polygon points="27,19 81,19 77,29 31,29" fill="#FF6B00"/><polygon points="50,24 58,24 62,45 72,53 69,75 59,83 49,83 39,75 36,53 46,45" fill="#F8F8FA"/><rect x="28" y="33" width="11" height="17" rx="2.5" fill="#FF6B00"/><rect x="69" y="33" width="11" height="17" rx="2.5" fill="#FF6B00"/><rect x="28" y="67" width="12" height="18" rx="2.5" fill="#FF6B00"/><rect x="68" y="67" width="12" height="18" rx="2.5" fill="#FF6B00"/><rect x="37" y="86" width="34" height="8" rx="1.5" fill="#FF6B00"/></g></svg>Stint</span>
+        <span class="pill pill-light"><svg class="mini-icon" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#18191D"/><g transform="translate(54,54) rotate(38) translate(-54,-54)"><polygon points="27,19 81,19 77,29 31,29" fill="#FF6B00"/><polygon points="50,24 58,24 62,45 72,53 69,75 59,83 49,83 39,75 36,53 46,45" fill="#F8F8FA"/><rect x="28" y="33" width="11" height="17" rx="2.5" fill="#FF6B00"/><rect x="69" y="33" width="11" height="17" rx="2.5" fill="#FF6B00"/><rect x="28" y="67" width="12" height="18" rx="2.5" fill="#FF6B00"/><rect x="68" y="67" width="12" height="18" rx="2.5" fill="#FF6B00"/><rect x="37" y="86" width="34" height="8" rx="1.5" fill="#FF6B00"/></g></svg>Stint</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

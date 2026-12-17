@@ -1,272 +1,183 @@
-import React, { useEffect, useRef } from 'react';
-import * as THREE from 'three';
-import type {
-  AnalysisOverlays,
-  CameraMode,
-  CircuitDefinition,
-  DriverComparisonData,
-  DriverInfo,
-  DriverRaceState,
-} from '../types/f1';
-import { createSceneLighting } from '../three/carMaterials';
-import {
-  createDriverLabelSprite,
-  createF1CarMesh,
-  type F1CarInstance,
-} from '../three/createF1Car';
-import { createCircuitScene } from '../three/createCircuitScene';
+import { useEffect, useRef } from 'react';
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { venue, disposeSceneGroup } from '../three/createCircuitScene';
+import { lighting } from '../three/carMaterials';
+import { car } from '../three/createF1Car';
+import { raceOps } from '../three/raceOps';
+import { rig } from '../three/cameraRig';
 import { createAnalysisOverlays } from '../three/analysisOverlays';
-import { createCameraRig, type CameraRigController } from '../three/cameraRig';
+import type { Race } from '../services/openF1Service';
+import type { AnalysisOverlays, CameraMode, DriverComparisonData, RaceSnapshot } from '../types/f1';
 
-export interface F1Viewport3DProps {
-  circuit: CircuitDefinition;
-  drivers: DriverInfo[];
-  driversMap: Map<number, DriverInfo>;
-  /** Ref containing the latest 60fps DriverRaceState[] updated by the animation loop */
-  raceStatesRef: React.MutableRefObject<DriverRaceState[]>;
-  cameraMode: CameraMode;
-  selectedCornerNumber: number;
-  selectedDriverNumber: number | null;
+import type { raceSound } from '../services/raceSound';
+interface Props {
+  sound?: ReturnType<typeof raceSound>;
+  audible: boolean;
+  race: Race;
+  frame: React.MutableRefObject<RaceSnapshot>;
+  mode: CameraMode;
+  selected: number;
   overlays: AnalysisOverlays;
   comparison: DriverComparisonData | null;
-  onSelectDriver: (driverNumber: number) => void;
+  twilight: boolean;
+  select: (n: number) => void;
+  error: (s: string) => void;
 }
-
-export const F1Viewport3D: React.FC<F1Viewport3DProps> = ({
-  circuit,
-  drivers,
-  driversMap,
-  raceStatesRef,
-  cameraMode,
-  selectedCornerNumber,
-  selectedDriverNumber,
-  overlays,
-  comparison,
-  onSelectDriver,
-}) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const cameraRigRef = useRef<CameraRigController | null>(null);
-  const overlaysCtrlRef = useRef<ReturnType<typeof createAnalysisOverlays> | null>(null);
-  const selectedDriverRef = useRef<number | null>(selectedDriverNumber);
-  const cameraModeRef = useRef<CameraMode>(cameraMode);
-  const onSelectDriverRef = useRef(onSelectDriver);
-
-  selectedDriverRef.current = selectedDriverNumber;
-  cameraModeRef.current = cameraMode;
-  onSelectDriverRef.current = onSelectDriver;
-
-  // Sync camera mode
+export function F1Viewport3D(props: Props) {
+  const ref = useRef<HTMLDivElement>(null),
+    latest = useRef(props);
+  latest.current = props;
   useEffect(() => {
-    cameraRigRef.current?.setMode(cameraMode);
-  }, [cameraMode]);
-
-  // Sync corner selection
-  useEffect(() => {
-    cameraRigRef.current?.setCorner(selectedCornerNumber);
-  }, [selectedCornerNumber]);
-
-  // Sync analysis overlays & 2-driver racing line comparison
-  useEffect(() => {
-    overlaysCtrlRef.current?.update(overlays, comparison, driversMap);
-  }, [overlays, comparison, driversMap]);
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-
-    const width = container.clientWidth || window.innerWidth;
-    const height = container.clientHeight || window.innerHeight;
-
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance',
-    });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
-    renderer.domElement.style.display = 'block';
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    container.appendChild(renderer.domElement);
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(46, width / height, 0.5, 4200);
-
-    const lighting = createSceneLighting(scene, renderer);
-    const circuitScene = createCircuitScene(circuit);
-    scene.add(circuitScene.group);
-
-    const overlaysCtrl = createAnalysisOverlays(circuit);
-    overlaysCtrlRef.current = overlaysCtrl;
-    scene.add(overlaysCtrl.group);
-    overlaysCtrl.update(overlays, comparison, driversMap);
-
-    const cameraRig = createCameraRig(camera, renderer.domElement, circuit);
-    cameraRigRef.current = cameraRig;
-    cameraRig.setMode(cameraModeRef.current);
-    cameraRig.setCorner(selectedCornerNumber);
-
-    // Create all 20 3D F1 cars + driver floating sprites
-    const carsGroup = new THREE.Group();
-    scene.add(carsGroup);
-
-    const carInstances = new Map<number, F1CarInstance>();
-    const labelSprites = new Map<number, ReturnType<typeof createDriverLabelSprite>>();
-
-    drivers.forEach((driver, idx) => {
-      const car = createF1CarMesh(driver, 'MEDIUM');
-      carsGroup.add(car.group);
-      carInstances.set(driver.driverNumber, car);
-
-      const label = createDriverLabelSprite(driver, idx + 1);
-      label.sprite.userData.driverNumber = driver.driverNumber;
-      carsGroup.add(label.sprite);
-      labelSprites.set(driver.driverNumber, label);
-    });
-
-    // Raycasting for clicking & hovering cars or driver labels
-    const raycaster = new THREE.Raycaster();
-    const pointerNdc = new THREE.Vector2();
-    let hoveredDriver: number | null = null;
-    let pointerDownPos: { x: number; y: number } | null = null;
-
-    const findDriverUnderPointer = (clientX: number, clientY: number): number | null => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return null;
-      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObjects(carsGroup.children, true);
-      for (const hit of hits) {
-        let obj: THREE.Object3D | null = hit.object;
-        while (obj) {
-          if (typeof obj.userData?.driverNumber === 'number') {
-            return obj.userData.driverNumber as number;
-          }
-          obj = obj.parent;
-        }
-      }
-      return null;
-    };
-
-    const handlePointerDown = (e: PointerEvent) => {
-      if (e.button !== 0) return;
-      pointerDownPos = { x: e.clientX, y: e.clientY };
-    };
-
-    const handlePointerMove = (e: PointerEvent) => {
-      const hit = findDriverUnderPointer(e.clientX, e.clientY);
-      hoveredDriver = hit;
-      renderer.domElement.style.cursor = hit !== null ? 'pointer' : 'grab';
-    };
-
-    const handlePointerUp = (e: PointerEvent) => {
-      if (!pointerDownPos || e.button !== 0) return;
-      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-      pointerDownPos = null;
-      if (dist <= 6) {
-        const hit = findDriverUnderPointer(e.clientX, e.clientY);
-        if (hit !== null) {
-          onSelectDriverRef.current(hit);
-        }
-      }
-    };
-
-    renderer.domElement.addEventListener('pointerdown', handlePointerDown);
-    renderer.domElement.addEventListener('pointermove', handlePointerMove);
-    renderer.domElement.addEventListener('pointerup', handlePointerUp);
-
-    // Resize observer
-    const handleResize = () => {
-      const w = container.clientWidth || window.innerWidth;
-      const h = container.clientHeight || window.innerHeight;
-      renderer.setSize(w, h);
-      cameraRig.resize(w, h);
-    };
-    const resizeObserver = new ResizeObserver(handleResize);
-    resizeObserver.observe(container);
-    window.addEventListener('resize', handleResize);
-
-    // 60fps render loop
-    let rafId = 0;
-    let lastTs = performance.now();
-
-    const animate = (now: number) => {
-      rafId = requestAnimationFrame(animate);
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-      lastTs = now;
-
-      const states = raceStatesRef.current;
-      const selectedNum = selectedDriverRef.current;
-      const isTopDown = cameraModeRef.current === 'TOP_DOWN';
-      let targetState: DriverRaceState | null = null;
-
-      for (let i = 0; i < states.length; i++) {
-        const st = states[i];
-        const isSelected = st.driverNumber === selectedNum;
-        const isHovered = st.driverNumber === hoveredDriver;
-        if (isSelected) targetState = st;
-
-        const car = carInstances.get(st.driverNumber);
-        if (car) {
-          car.update(st, dt, isSelected, isHovered);
-        }
-
-        const label = labelSprites.get(st.driverNumber);
-        if (label) {
-          label.update(st.position, isSelected, isTopDown);
-          const heightOffset = isTopDown ? 14 : 6.2;
-          label.sprite.position.set(
-            st.worldPos[0],
-            st.worldPos[1] + heightOffset,
-            st.worldPos[2]
+    const node = ref.current!,
+      race = props.race;
+    let disposed = false,
+      cleanup = () => {};
+    const loader = new GLTFLoader();
+    Promise.all(
+      ['apex', 'stand', 'pits', 'safety', 'crew'].map((n) => loader.loadAsync('/models/' + n + '.glb')),
+    )
+      .then(([model, stand, pits, safety, crew]) => {
+        if (disposed) return;
+        const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        node.append(renderer.domElement);
+        const scene = new T.Scene(),
+          camera = new T.PerspectiveCamera(45, 1, 0.1, 9000);
+        const lights = lighting(renderer, scene),
+          cameraRig = rig(camera, race.circuit);
+        const { world, lamps, mapLayer } = venue(race.circuit, stand.scene, pits.scene);
+        const analysis = createAnalysisOverlays(race.circuit);
+        const ops = raceOps(race.circuit, safety.scene, crew.scene);
+        scene.add(world, analysis.group, mapLayer, ops.root);
+        const drivers = new Map(race.drivers.map((d) => [d.driverNumber, d]));
+        const cars = new Map(
+          race.drivers.map((d) => {
+            const vehicle = car(model.scene, d);
+            const dot = new T.Mesh(
+              new T.SphereGeometry(12, 12, 8),
+              new T.MeshBasicMaterial({ color: d.teamColor, toneMapped: false }),
+            );
+            vehicle.group.userData.driver = dot.userData.driver = d.driverNumber;
+            scene.add(vehicle.group, dot);
+            return [d.driverNumber, { ...vehicle, dot }];
+          }),
+        );
+        const resize = () => {
+          camera.aspect = node.clientWidth / node.clientHeight;
+          camera.updateProjectionMatrix();
+          renderer.setPixelRatio(Math.min(devicePixelRatio, 1));
+          renderer.setSize(node.clientWidth, node.clientHeight);
+        };
+        resize();
+        const pick = (e: MouseEvent) => {
+          const ray = new T.Raycaster();
+          ray.setFromCamera(
+            new T.Vector2((e.clientX / node.clientWidth) * 2 - 1, 1 - (e.clientY / node.clientHeight) * 2),
+            camera,
           );
+          const roots = Array.from(cars.values())
+            .flatMap((v) => [v.group as T.Object3D, v.dot])
+            .filter((o) => o.visible);
+          let o: T.Object3D | null = ray.intersectObjects(roots)[0]?.object;
+          while (o && !o.userData.driver) o = o.parent;
+          if (o) latest.current.select(o.userData.driver);
+        };
+        node.addEventListener('click', pick);
+        window.addEventListener('resize', resize);
+        let last = -1,
+          dusk = 0,
+          old: AnalysisOverlays | undefined,
+          comp: DriverComparisonData | null = null;
+        function draw(input = latest.current, shot?: string, phase = 0) {
+          const { mode, selected, frame, overlays, comparison, twilight } = input;
+          const snap = frame.current,
+            t = snap.sessionTimeSec,
+            map = mode === 'TOP_DOWN';
+          const focus = snap.drivers.find((d) => d.driverNumber === selected) || snap.drivers[0];
+          if (!focus) {
+            renderer.clear();
+            return;
+          }
+          world.visible = !map;
+          mapLayer.visible = map;
+          const dt = Math.min(0.1, Math.abs(t - last));
+          last = t;
+          for (const v of cars.values()) v.dot.visible = v.group.visible = false;
+          for (const d of snap.drivers) {
+            const v = cars.get(d.driverNumber)!;
+            v.group.visible = !map;
+            v.dot.visible = map;
+            v.dot.position.fromArray(d.worldPos);
+            v.dot.position.y = 19;
+            v.dot.scale.setScalar(d === focus ? 1.65 : 1);
+            v.update(d, t, dt);
+          }
+          if (old !== overlays || comparison !== comp) {
+            analysis.update(overlays, comparison, drivers);
+            old = overlays;
+            comp = comparison;
+          }
+          ops.update(snap, focus, map, drivers.get(focus.driverNumber)!.teamColor);
+          const distance = cameraRig(mode, focus, t, dt || 0.016, shot, phase);
+          input.sound?.update(focus, input.audible, mode, distance);
+          dusk = T.MathUtils.damp(dusk, twilight ? 1 : 0, 2, dt || 0.016);
+          lights.update(camera, new T.Vector3(...focus.worldPos), dusk, map);
+          lamps.forEach((m, i) =>
+            m.color.set(
+              !race.miami && race.meta.session_name === 'Race' && t < 5 && i <= t ? 0xff1200 : 0x390707,
+            ),
+          );
+          renderer.render(scene, camera);
+          return {
+            canvas: renderer.domElement,
+            focus,
+            states: snap.drivers,
+            sc: safety.scene.visible ? safety.scene.position.toArray() : null,
+          };
         }
-      }
-
-      if (!targetState && states.length > 0) {
-        targetState = states[0];
-      }
-
-      lighting.update(dt);
-      cameraRig.update(dt, targetState);
-      renderer.render(scene, camera);
-    };
-
-    rafId = requestAnimationFrame(animate);
-
+        renderer.setAnimationLoop(() => draw());
+        if (location.hostname === 'localhost' && location.search.includes('capture')) {
+          Object.assign(window, {
+            renderDemo: (
+              t: number,
+              selected: number,
+              mode: CameraMode,
+              twilight: boolean,
+              shot?: string,
+              phase = 0,
+            ) => {
+              renderer.setAnimationLoop(null);
+              return draw(
+                {
+                  ...latest.current,
+                  selected,
+                  mode,
+                  twilight,
+                  frame: { current: race.snapshot(t) },
+                },
+                shot,
+                phase,
+              );
+            },
+          });
+        }
+        cleanup = () => {
+          renderer.setAnimationLoop(null);
+          Reflect.deleteProperty(window, 'renderDemo');
+          window.removeEventListener('resize', resize);
+          node.removeEventListener('click', pick);
+          lights.dispose();
+          analysis.dispose();
+          disposeSceneGroup(scene);
+          renderer.dispose();
+          renderer.domElement.remove();
+        };
+      })
+      .catch((e) => props.error(e.message));
     return () => {
-      cancelAnimationFrame(rafId);
-      resizeObserver.disconnect();
-      window.removeEventListener('resize', handleResize);
-      renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
-      renderer.domElement.removeEventListener('pointermove', handlePointerMove);
-      renderer.domElement.removeEventListener('pointerup', handlePointerUp);
-
-      carInstances.forEach((car) => car.dispose());
-      labelSprites.forEach((lbl) => lbl.dispose());
-      cameraRig.dispose();
-      overlaysCtrl.dispose();
-      circuitScene.dispose();
-      lighting.dispose();
-      renderer.dispose();
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
-      }
-      cameraRigRef.current = null;
-      overlaysCtrlRef.current = null;
+      disposed = true;
+      cleanup();
     };
-  }, [circuit, drivers]);
-
-  return (
-    <div
-      ref={containerRef}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        width: '100vw',
-        height: '100vh',
-        zIndex: 0,
-      }}
-    />
-  );
-};
+  }, [props.race]);
+  return <div style={{ position: 'absolute', inset: 0 }} ref={ref} />;
+}

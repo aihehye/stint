@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <title>Stint — 04 Slick Ring</title>
+  <defs>
+    <linearGradient id="c4-red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F02C22"/>
+      <stop offset="100%" stop-color="#C41414"/>
+    </linearGradient>
+    <clipPath id="c4-ring-clip">
+      <circle cx="54" cy="54" r="35"/>
+    </clipPath>
+  </defs>
+  <path d="M54 2 C91 2, 106 17, 106 54 C106 91, 91 106, 54 106 C17 106, 2 91, 2 54 C2 17, 17 2, 54 2 Z" fill="url(#c4-red)"/>
+  <!-- Outer dark slick tyre body -->
+  <circle cx="54" cy="54" r="35" fill="#121317"/>
+  <!-- Crisp ivory sidewall compound ring -->
+  <circle cx="54" cy="54" r="27" fill="none" stroke="#F8F7F4" stroke-width="5.2"/>
+  <!-- Inner wheel hub cut diagonally into a bold kinetic S -->
+  <g clip-path="url(#c4-ring-clip)">
+    <path d="M 18 66 C 34 66, 38 42, 54 42 C 70 42, 74 18, 90 18" fill="none" stroke="#E0201A" stroke-width="11" stroke-linecap="round"/>
+    <path d="M 18 90 C 34 90, 38 66, 54 66 C 70 66, 74 42, 90 42" fill="none" stroke="#E0201A" stroke-width="11" stroke-linecap="round"/>
+  </g>
+  <!-- Center wheel nut accent -->
+  <circle cx="54" cy="54" r="5.5" fill="#F8F7F4"/>
+</svg>

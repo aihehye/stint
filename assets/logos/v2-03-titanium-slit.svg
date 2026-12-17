@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <title>Stint — 03 Titanium Slit</title>
+  <defs>
+    <linearGradient id="v2-ti" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ECEFF4"/>
+      <stop offset="55%" stop-color="#CFD6E0"/>
+      <stop offset="100%" stop-color="#A8B2C1"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="24" fill="url(#v2-ti)"/>
+  <!-- Machined dark carbon intake louvers (DRS / sidepod undercut geometry) -->
+  <path d="M 18 32 L 74 22 L 90 36 L 34 46 Z" fill="#0D0F14"/>
+  <path d="M 18 72 L 74 62 L 90 76 L 34 86 Z" fill="#0D0F14"/>
+  <!-- Surgical electric-cyan telemetry beam cutting straight through the gap -->
+  <path d="M 14 57 L 94 43 L 94 51 L 14 65 Z" fill="#00D9FF"/>
+</svg>

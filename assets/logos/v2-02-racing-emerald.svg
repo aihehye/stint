@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <title>Stint — 02 Racing Emerald</title>
+  <rect width="108" height="108" rx="24" fill="#062B22"/>
+  <!-- Sharp geometric slipstream wedges slicing into an S-apex -->
+  <polygon points="24,24 88,24 72,46 24,46" fill="#C9FF2E"/>
+  <polygon points="36,62 84,62 84,84 20,84" fill="#C9FF2E"/>
+  <!-- Diagonal dark-emerald negative-space racing cut + bright connector -->
+  <polygon points="48,46 72,46 60,62 36,62" fill="#2EE59D"/>
+  <!-- Subtle fine corner hairline -->
+  <polygon points="24,46 38,46 30,56 24,56" fill="#0F4C3C"/>
+  <polygon points="70,62 84,62 84,52 78,52" fill="#0F4C3C"/>
+</svg>
